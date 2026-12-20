@@ -304,4 +304,4 @@ export interface AccessSession {
 }
 
 export type OperatorTab = 'home' | 'harian' | 'tugas' | 'stok' | 'absen' | 'insentif';
-export type AdminTab = 'dash' | 'tim' | 'absensi' | 'tugas' | 'stok';
+export type AdminTab = 'dash' | 'tim' | 'absensi' | 'tugas' | 'stok' | 'setting';

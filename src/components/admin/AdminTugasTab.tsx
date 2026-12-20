@@ -3,7 +3,10 @@ import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/fir
 import {
   Camera,
   Check,
+  CheckCircle2,
+  Copy,
   Loader2,
+  MessageCircle,
   Pencil,
   Plus,
   Send,
@@ -49,6 +52,26 @@ interface AdminTugasTabProps {
 }
 
 type TugasSubTab = 'rekap' | 'klaim' | 'beban';
+
+function buildTaskWaMessage(utilityName: string, task: WorkOrder): string {
+  const lines = [
+    `*TUGAS BARU — ${utilityName.toUpperCase()}*`,
+    `No. WO: ${task.woCode}`,
+    `Tanggal: ${formatShortDateId(task.tanggal)}`,
+    `Jenis: ${task.jenis}`,
+    `Pelanggan: ${task.pelanggan}`,
+    `Alamat: ${task.alamat}`,
+  ];
+  if (task.catatan) {
+    lines.push(`Catatan: ${task.catatan}`);
+  }
+  lines.push('', 'Mohon segera dicek & dikerjakan melalui aplikasi PAMDES Ops. Terima kasih.');
+  return lines.join('\n');
+}
+
+function buildTaskWaUrl(utilityName: string, task: WorkOrder): string {
+  return `https://wa.me/?text=${encodeURIComponent(buildTaskWaMessage(utilityName, task))}`;
+}
 
 export function AdminTugasTab({
   uid,
@@ -100,6 +123,9 @@ export function AdminTugasTab({
   >(null);
   const [deletingTarget, setDeletingTarget] = useState(false);
 
+  // WhatsApp share modal opened right after creating a new task
+  const [waModalTask, setWaModalTask] = useState<WorkOrder | null>(null);
+
   const filteredTasks = useMemo(
     () => tasks.filter((t) => statusFilter === 'Semua' || t.status === statusFilter),
     [tasks, statusFilter]
@@ -117,6 +143,8 @@ export function AdminTugasTab({
     if (safePel.length < 2) return onToast('Nama pelanggan minimal 2 karakter.', 'error');
     if (safeAlm.length < 3) return onToast('Alamat minimal 3 karakter.', 'error');
 
+    const todayIso = getTodayIsoDate();
+    const safeNote = clampString(catatan, LIMITS.NOTE_MAX);
     const docId = generateDocId('WO');
     const woCode = generateShortCode('WO');
     setCreating(true);
@@ -124,11 +152,11 @@ export function AdminTugasTab({
       await setDoc(doc(db, 'tasks', docId), {
         woCode,
         scope: 'team',
-        tanggal: getTodayIsoDate(),
+        tanggal: todayIso,
         jenis,
         pelanggan: safePel,
         alamat: safeAlm,
-        catatan: clampString(catatan, LIMITS.NOTE_MAX),
+        catatan: safeNote,
         status: 'Menunggu',
         beban: 'Belum Dinilai',
         insentif: 0,
@@ -147,6 +175,32 @@ export function AdminTugasTab({
         claimId: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      setWaModalTask({
+        id: docId,
+        woCode,
+        scope: 'team',
+        tanggal: todayIso,
+        jenis,
+        pelanggan: safePel,
+        alamat: safeAlm,
+        catatan: safeNote,
+        status: 'Menunggu',
+        beban: 'Belum Dinilai',
+        insentif: 0,
+        createdBy: uid,
+        createdByRole: 'admin',
+        operatorId: '',
+        employeeId: '',
+        operatorName: '',
+        material: '',
+        usedItems: [],
+        catatanSelesai: '',
+        photoId: '',
+        completedAt: '',
+        validatedBy: '',
+        validatedAt: '',
+        claimId: '',
       });
       setPelanggan('');
       setAlamat('');
@@ -504,6 +558,16 @@ export function AdminTugasTab({
                           </button>
                         )}
                         <div className="flex items-center gap-1 ml-auto no-print">
+                          <a
+                            href={buildTaskWaUrl(settings.utilityName, task)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Kirim info tugas ${task.woCode} ke WhatsApp`}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WA</span>
+                          </a>
                           <button
                             type="button"
                             onClick={() => openEditTask(task)}
@@ -888,6 +952,71 @@ export function AdminTugasTab({
         title={previewPhoto?.title || ''}
         onClose={() => setPreviewPhoto(null)}
       />
+
+      {/* Modal Tugas Terkirim — Kirim Info ke WhatsApp */}
+      {waModalTask && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Tugas Terkirim</h3>
+                  <p className="text-xs text-slate-500 font-mono">{waModalTask.woCode}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaModalTask(null)}
+                aria-label="Tutup"
+                className="min-w-[34px] min-h-[34px] rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+              {buildTaskWaMessage(settings.utilityName, waModalTask)}
+            </div>
+
+            <p className="text-[11px] text-slate-500">
+              Teruskan ke grup atau nomor WhatsApp Operator agar langsung terbaca meskipun aplikasi sedang ditutup.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <a
+                href={buildTaskWaUrl(settings.utilityName, waModalTask)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setWaModalTask(null)}
+                className="min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Kirim ke WhatsApp</span>
+              </a>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      buildTaskWaMessage(settings.utilityName, waModalTask)
+                    );
+                    onToast('Pesan tugas berhasil disalin.');
+                  } catch {
+                    onToast('Gagal menyalin otomatis. Silakan tekan Kirim ke WhatsApp.', 'info');
+                  }
+                }}
+                className="min-h-[46px] rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Salin Teks</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
