@@ -32,9 +32,9 @@ import { OfflineIndicator } from '@/src/components/OfflineIndicator';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 import { Toast, type ToastMessage, type ToastType } from '@/src/components/Toast';
 import {
-  WaCardExport,
-  exportReportAsWaImage,
-  type WaExportPayload,
+  WaCardPreviewModal,
+  generateWaCardImage,
+  type GeneratedWaCard,
 } from '@/src/components/WaCardExport';
 import { OperatorHomeTab } from '@/src/components/operator/OperatorHomeTab';
 import { OperatorDailyForm } from '@/src/components/operator/OperatorDailyForm';
@@ -100,8 +100,7 @@ function PamdesWorkspace() {
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const waCardRef = useRef<HTMLDivElement | null>(null);
-  const [waPayload, setWaPayload] = useState<WaExportPayload | null>(null);
+  const [waCard, setWaCard] = useState<GeneratedWaCard | null>(null);
 
   const showToast = useCallback((message: string, type: ToastType = 'success') => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -340,9 +339,12 @@ function PamdesWorkspace() {
 
   const handleExportWa = useCallback(
     async (report: DailyReport, photoDataUrl: string | null) => {
-      setWaPayload({ utilityName: settings.utilityName, report, photoDataUrl });
-      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 120)));
-      await exportReportAsWaImage(waCardRef.current, report);
+      const card = await generateWaCardImage({
+        utilityName: settings.utilityName,
+        report,
+        photoDataUrl,
+      });
+      setWaCard(card);
     },
     [settings.utilityName]
   );
@@ -881,7 +883,11 @@ function PamdesWorkspace() {
         </div>
       )}
 
-      <WaCardExport cardRef={waCardRef} payload={waPayload} />
+      <WaCardPreviewModal
+        card={waCard}
+        onClose={() => setWaCard(null)}
+        onToast={showToast}
+      />
     </div>
   );
 }

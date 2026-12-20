@@ -20,6 +20,7 @@ import {
 } from '@/src/lib/exportUtils';
 import { ExportButtons } from '@/src/components/ExportButtons';
 import { fetchRealTimePhoto } from '@/src/lib/mediaStore';
+import { parseReportQuality } from '@/src/lib/reportQuality';
 import {
   LIMITS,
   type DailyReport,
@@ -130,9 +131,8 @@ export function OperatorInsentifTab({
     try {
       const photoUrl = report.photoId ? await fetchRealTimePhoto(report.photoId) : null;
       await onExportWa(report, photoUrl);
-      onToast('Gambar laporan WA berhasil diunduh.');
     } catch {
-      onToast('Gagal mengekspor gambar WA.', 'error');
+      onToast('Gagal membuat kartu WA.', 'error');
     }
   };
 
@@ -288,16 +288,20 @@ export function OperatorInsentifTab({
               Belum ada riwayat laporan harian.
             </div>
           ) : (
-            reports.map((r) => (
-              <div key={r.id} className="p-4 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-mono text-slate-500">
-                    {r.reportCode} · {formatShortDateId(r.tanggal)} · {r.shift}
+            reports.map((r) => {
+              const parsed = parseReportQuality(r);
+              return (
+                <div key={r.id} className="p-4 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-mono text-slate-500">
+                      {r.reportCode} · {formatShortDateId(r.tanggal)} · {r.shift}
+                    </div>
+                    <div className="text-sm font-bold text-slate-900 mt-0.5 truncate">
+                      {parsed.hasQualityFields
+                        ? `${parsed.kejernihan || '-'} · Kapasitas ${parsed.kapasitas || '-'}`
+                        : `${r.produksi.toLocaleString('id-ID')} m³`}
+                    </div>
                   </div>
-                  <div className="text-sm font-bold text-slate-900 font-mono mt-0.5">
-                    {r.produksi.toLocaleString('id-ID')} m³
-                  </div>
-                </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {r.photoId && (
                     <button
@@ -323,7 +327,8 @@ export function OperatorInsentifTab({
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

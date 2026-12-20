@@ -23,6 +23,16 @@ import {
 import { exportReportsExcel, exportReportsPdf } from '@/src/lib/exportUtils';
 import { fetchRealTimePhoto, uploadRealTimePhoto } from '@/src/lib/mediaStore';
 import {
+  KAPASITAS_OPTIONS,
+  KEJERNIHAN_OPTIONS,
+  buildQualityInstalasi,
+  getKapasitasBadgeClass,
+  getKejernihanBadgeClass,
+  parseReportQuality,
+  type KapasitasOption,
+  type KejernihanOption,
+} from '@/src/lib/reportQuality';
+import {
   DEFAULT_INSTALASI_UNITS,
   DEFAULT_SHIFTS,
   LIMITS,
@@ -72,11 +82,8 @@ export function OperatorDailyForm({
   const [previewPhoto, setPreviewPhoto] = useState<{ id: string; title: string } | null>(null);
 
   const [shift, setShift] = useState(shiftList[0]?.label || 'Pagi');
-  const [meterAwal, setMeterAwal] = useState('');
-  const [meterAkhir, setMeterAkhir] = useState('');
-  const [ph, setPh] = useState('7.0');
-  const [ntu, setNtu] = useState('1.2');
-  const [klor, setKlor] = useState('0.3');
+  const [kejernihan, setKejernihan] = useState<KejernihanOption>('Jernih');
+  const [kapasitas, setKapasitas] = useState<KapasitasOption>('Cukup');
   const [catatan, setCatatan] = useState('');
   const [statuses, setStatuses] = useState<Record<string, InstallationStatus>>({});
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
@@ -93,12 +100,6 @@ export function OperatorDailyForm({
     });
   }, [units]);
 
-  const parsedAwal = Number(meterAwal) || 0;
-  const parsedAkhir = Number(meterAkhir) || 0;
-  const totalProduksi = useMemo(
-    () => (parsedAkhir >= parsedAwal ? Number((parsedAkhir - parsedAwal).toFixed(2)) : 0),
-    [parsedAwal, parsedAkhir]
-  );
 
   const filteredReports = useMemo(() => {
     return reports.filter((r) => {
@@ -116,32 +117,24 @@ export function OperatorDailyForm({
         : `Semua Riwayat · ${petugasName}`;
 
   const handleSave = async (exportWa: boolean) => {
-    if (parsedAwal < 0 || parsedAkhir < 0) {
-      return onToast('Angka meter tidak boleh negatif.', 'error');
-    }
-    if (meterAkhir !== '' && parsedAkhir < parsedAwal) {
-      return onToast('Meter Akhir tidak boleh lebih kecil dari Meter Awal.', 'error');
+    if (!photoDataUrl) {
+      return onToast('Ambil foto kualitas air real-time terlebih dahulu.', 'error');
     }
 
-    const safeAwal = Math.min(LIMITS.MAX_NUMBER, parsedAwal);
-    const safeAkhir = Math.min(LIMITS.MAX_NUMBER, Math.max(safeAwal, parsedAkhir));
-    const safeProduksi = Number((safeAkhir - safeAwal).toFixed(2));
-    const instalasi: InstallationItem[] = units
-      .slice(0, LIMITS.INSTALASI_MAX)
+    const unitItems: InstallationItem[] = units
+      .slice(0, LIMITS.INSTALASI_MAX - 2)
       .map((nama) => ({
         nama: clampString(nama, LIMITS.INSTALASI_NAME_MAX),
         status: statuses[nama] || 'Normal',
       }));
+    const instalasi = buildQualityInstalasi(kejernihan, kapasitas, unitItems, LIMITS.INSTALASI_MAX);
     const hasAlert = instalasi.some((i) => i.status !== 'Normal');
     const docId = generateDocId('LAP');
     const reportCode = generateShortCode('LAP');
 
     setSubmitting(exportWa ? 'wa' : 'save');
     try {
-      let photoId = '';
-      if (photoDataUrl) {
-        photoId = await uploadRealTimePhoto(uid, 'report', photoDataUrl);
-      }
+      const photoId = await uploadRealTimePhoto(uid, 'report', photoDataUrl);
 
       const payload = {
         reportCode,
@@ -150,12 +143,12 @@ export function OperatorDailyForm({
         ownerId: uid,
         employeeId,
         petugasName: clampString(petugasName, LIMITS.DISPLAY_NAME_MAX),
-        meterAwal: safeAwal,
-        meterAkhir: safeAkhir,
-        produksi: safeProduksi,
-        ph: Math.min(14, Math.max(0, Number(ph) || 0)),
-        ntu: Math.min(10000, Math.max(0, Number(ntu) || 0)),
-        klor: Math.min(100, Math.max(0, Number(klor) || 0)),
+        meterAwal: 0,
+        meterAkhir: 0,
+        produksi: 0,
+        ph: 0,
+        ntu: 0,
+        klor: 0,
         instalasi,
         hasAlert,
         catatan: clampString(catatan, LIMITS.NOTE_MAX),
@@ -176,16 +169,16 @@ export function OperatorDailyForm({
       if (exportWa) {
         try {
           await onExportWa(savedReport, photoDataUrl);
-          onToast('Laporan tersimpan & gambar WA diunduh.');
+          onToast('Laporan tersimpan! Silakan bagikan atau unduh kartu WA.');
         } catch {
-          onToast('Laporan tersimpan, ekspor gambar WA gagal.', 'info');
+          onToast('Laporan tersimpan, tetapi kartu WA gagal dibuat.', 'info');
         }
       } else {
         onToast('Laporan harian tersimpan real-time.');
       }
 
-      setMeterAwal('');
-      setMeterAkhir('');
+      setKejernihan('Jernih');
+      setKapasitas('Cukup');
       setCatatan('');
       setPhotoDataUrl(null);
       const reset: Record<string, InstallationStatus> = {};
@@ -204,9 +197,8 @@ export function OperatorDailyForm({
     try {
       const photoUrl = report.photoId ? await fetchRealTimePhoto(report.photoId) : null;
       await onExportWa(report, photoUrl);
-      onToast('Gambar laporan WA berhasil diunduh.');
     } catch {
-      onToast('Gagal mengekspor gambar WA.', 'error');
+      onToast('Gagal membuat kartu WA.', 'error');
     }
   };
 
@@ -266,87 +258,76 @@ export function OperatorDailyForm({
               <span>Produksi & Kualitas Air</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600">Shift</label>
-                <select
-                  value={shift}
-                  onChange={(e) => setShift(e.target.value)}
-                  className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium"
-                >
-                  {shiftList.map((s) => (
-                    <option key={s.label} value={s.label}>
-                      {s.label} ({s.start}-{s.end})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-slate-600">Total Produksi</span>
-                <div className="mt-1 min-h-[44px] px-3 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-between font-mono tabular-nums font-bold text-brand-800">
-                  <span>{totalProduksi.toLocaleString('id-ID')}</span>
-                  <span className="text-xs font-sans">m³</span>
-                </div>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-600">Meter Awal (m³)</label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  value={meterAwal}
-                  onChange={(e) => setMeterAwal(e.target.value)}
-                  placeholder="0"
-                  className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-slate-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-600">Meter Akhir (m³)</label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  value={meterAkhir}
-                  onChange={(e) => setMeterAkhir(e.target.value)}
-                  placeholder="0"
-                  className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-slate-200 font-mono text-sm"
-                />
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Shift</label>
+              <select
+                value={shift}
+                onChange={(e) => setShift(e.target.value)}
+                className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium"
+              >
+                {shiftList.map((s) => (
+                  <option key={s.label} value={s.label}>
+                    {s.label} ({s.start}-{s.end})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Kejernihan */}
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-600 block">Kejernihan Air</span>
+              <div className="grid grid-cols-3 gap-2">
+                {KEJERNIHAN_OPTIONS.map((opt) => {
+                  const active = kejernihan === opt;
+                  const activeCls =
+                    opt === 'Keruh'
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                      : opt === 'Sedikit Keruh'
+                        ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                        : 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setKejernihan(opt)}
+                      className={`min-h-[46px] px-2 rounded-xl border text-xs font-bold transition-all active:scale-[0.98] ${
+                        active
+                          ? activeCls
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">pH Air</label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  value={ph}
-                  onChange={(e) => setPh(e.target.value)}
-                  className="w-full mt-1 min-h-[44px] px-2.5 rounded-xl border border-slate-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">NTU</label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  value={ntu}
-                  onChange={(e) => setNtu(e.target.value)}
-                  className="w-full mt-1 min-h-[44px] px-2.5 rounded-xl border border-slate-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">Klor</label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  value={klor}
-                  onChange={(e) => setKlor(e.target.value)}
-                  className="w-full mt-1 min-h-[44px] px-2.5 rounded-xl border border-slate-200 font-mono text-sm"
-                />
+            {/* Kapasitas */}
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-600 block">Kapasitas Air</span>
+              <div className="grid grid-cols-2 gap-2.5">
+                {KAPASITAS_OPTIONS.map((opt) => {
+                  const active = kapasitas === opt;
+                  const activeCls =
+                    opt === 'Kurang'
+                      ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                      : 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setKapasitas(opt)}
+                      className={`min-h-[46px] px-3 rounded-xl border text-sm font-bold transition-all active:scale-[0.98] ${
+                        active
+                          ? activeCls
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -437,7 +418,7 @@ export function OperatorDailyForm({
               className="w-full min-h-[48px] rounded-2xl bg-emerald-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.99]"
             >
               {submitting === 'wa' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
-              <span>Simpan & Unduh Gambar WA</span>
+              <span>Simpan & Buat Kartu WA</span>
             </button>
             <button
               type="button"
@@ -490,38 +471,48 @@ export function OperatorDailyForm({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredReports.map((r) => (
-                <article key={r.id} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-[11px] font-mono text-slate-500">
-                        {r.reportCode} · {formatShortDateId(r.tanggal)} · Shift {r.shift}
+              {filteredReports.map((r) => {
+                const parsed = parseReportQuality(r);
+                return (
+                  <article key={r.id} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          {r.reportCode} · {formatShortDateId(r.tanggal)} · Shift {r.shift}
+                        </div>
                       </div>
-                      <div className="font-mono tabular-nums text-base font-bold text-slate-900 mt-0.5">
-                        {r.produksi.toLocaleString('id-ID')} m³
-                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                          r.hasAlert
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        {r.hasAlert ? 'Perlu Perhatian' : 'Normal'}
+                      </span>
                     </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
-                        r.hasAlert
-                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      }`}
-                    >
-                      {r.hasAlert ? 'Peringatan' : 'Normal'}
-                    </span>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-600 bg-slate-50 rounded-xl px-3 py-2">
-                    <span>pH {r.ph}</span>
-                    <span>NTU {r.ntu}</span>
-                    <span>Klor {r.klor}</span>
-                    <span className="ml-auto text-[11px] text-slate-500">
-                      {r.meterAwal} → {r.meterAkhir}
-                    </span>
-                  </div>
+                    {parsed.hasQualityFields ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className={`rounded-xl border px-3 py-2 ${getKejernihanBadgeClass(parsed.kejernihan)}`}>
+                          <div className="text-[10px] font-medium opacity-80">Kejernihan</div>
+                          <div className="text-sm font-bold mt-0.5">{parsed.kejernihan || '-'}</div>
+                        </div>
+                        <div className={`rounded-xl border px-3 py-2 ${getKapasitasBadgeClass(parsed.kapasitas)}`}>
+                          <div className="text-[10px] font-medium opacity-80">Kapasitas</div>
+                          <div className="text-sm font-bold mt-0.5">{parsed.kapasitas || '-'}</div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-600 bg-slate-50 rounded-xl px-3 py-2">
+                        <span className="font-bold text-slate-900">{r.produksi.toLocaleString('id-ID')} m³</span>
+                        <span>pH {r.ph}</span>
+                        <span>NTU {r.ntu}</span>
+                        <span>Klor {r.klor}</span>
+                      </div>
+                    )}
 
-                  {r.catatan && <p className="text-xs text-slate-600">{r.catatan}</p>}
+                    {r.catatan && <p className="text-xs text-slate-600">{r.catatan}</p>}
 
                   <div className="flex items-center gap-2 pt-0.5">
                     {r.photoId && (
@@ -549,7 +540,8 @@ export function OperatorDailyForm({
                     </button>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

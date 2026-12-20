@@ -35,6 +35,16 @@ import {
 import { exportReportsExcel, exportReportsPdf } from '@/src/lib/exportUtils';
 import { OperationType, db, handleFirestoreError } from '@/src/lib/firebase';
 import { fetchRealTimePhoto } from '@/src/lib/mediaStore';
+import {
+  KAPASITAS_OPTIONS,
+  KEJERNIHAN_OPTIONS,
+  buildQualityInstalasi,
+  getKapasitasBadgeClass,
+  getKejernihanBadgeClass,
+  parseReportQuality,
+  type KapasitasOption,
+  type KejernihanOption,
+} from '@/src/lib/reportQuality';
 import { ConfirmDialog } from '@/src/components/ConfirmDialog';
 import { ExportButtons } from '@/src/components/ExportButtons';
 import { PhotoPreviewModal } from '@/src/components/PhotoPreviewModal';
@@ -96,11 +106,8 @@ export function AdminDashboardTab({
   // Edit & delete report state
   const [editReport, setEditReport] = useState<DailyReport | null>(null);
   const [editShift, setEditShift] = useState('');
-  const [editMeterAwal, setEditMeterAwal] = useState('0');
-  const [editMeterAkhir, setEditMeterAkhir] = useState('0');
-  const [editPh, setEditPh] = useState('7.0');
-  const [editNtu, setEditNtu] = useState('1.0');
-  const [editKlor, setEditKlor] = useState('0.3');
+  const [editKejernihan, setEditKejernihan] = useState<KejernihanOption>('Jernih');
+  const [editKapasitas, setEditKapasitas] = useState<KapasitasOption>('Cukup');
   const [editCatatan, setEditCatatan] = useState('');
   const [editInstalasi, setEditInstalasi] = useState<InstallationItem[]>([]);
   const [savingReport, setSavingReport] = useState(false);
@@ -139,16 +146,16 @@ export function AdminDashboardTab({
   }, [reports, tasks, inventory, claims, today]);
 
   const chartData = useMemo(() => {
-    const days: { label: string; produksi: number }[] = [];
+    const days: { label: string; normal: number; perhatian: number }[] = [];
     for (let i = 6; i >= 0; i -= 1) {
       const d = new Date();
       d.setDate(d.getDate() - i);
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const label = d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric' });
-      const sum = reports
-        .filter((r) => r.tanggal === iso)
-        .reduce((acc, r) => acc + (Number(r.produksi) || 0), 0);
-      days.push({ label, produksi: Number(sum.toFixed(1)) });
+      const dayReports = reports.filter((r) => r.tanggal === iso);
+      const perhatian = dayReports.filter((r) => r.hasAlert).length;
+      const normal = dayReports.length - perhatian;
+      days.push({ label, normal, perhatian });
     }
     return days;
   }, [reports]);
@@ -198,15 +205,14 @@ export function AdminDashboardTab({
 
   const historySummary = useMemo(() => {
     const count = filteredReports.length;
-    const totalProd = Number(
-      filteredReports.reduce((s, r) => s + (Number(r.produksi) || 0), 0).toFixed(1)
-    );
-    const avgPh =
-      count > 0
-        ? (filteredReports.reduce((s, r) => s + (Number(r.ph) || 0), 0) / count).toFixed(1)
-        : '-';
+    const jernihCount = filteredReports.filter(
+      (r) => parseReportQuality(r).kejernihan === 'Jernih'
+    ).length;
+    const cukupCount = filteredReports.filter(
+      (r) => parseReportQuality(r).kapasitas === 'Cukup'
+    ).length;
     const alertCount = filteredReports.filter((r) => r.hasAlert).length;
-    return { count, totalProd, avgPh, alertCount };
+    return { count, jernihCount, cukupCount, alertCount };
   }, [filteredReports]);
 
   const periodLabel =
@@ -222,45 +228,36 @@ export function AdminDashboardTab({
     try {
       const photoUrl = report.photoId ? await fetchRealTimePhoto(report.photoId) : null;
       await onExportWa(report, photoUrl);
-      onToast('Gambar laporan WA berhasil diunduh.');
     } catch {
-      onToast('Gagal mengekspor gambar WA.', 'error');
+      onToast('Gagal membuat kartu WA.', 'error');
     }
   };
 
   const openEditReport = (r: DailyReport) => {
+    const parsed = parseReportQuality(r);
     setEditReport(r);
     setEditShift(r.shift);
-    setEditMeterAwal(String(r.meterAwal));
-    setEditMeterAkhir(String(r.meterAkhir));
-    setEditPh(String(r.ph));
-    setEditNtu(String(r.ntu));
-    setEditKlor(String(r.klor));
+    setEditKejernihan(parsed.kejernihan || 'Jernih');
+    setEditKapasitas(parsed.kapasitas || 'Cukup');
     setEditCatatan(r.catatan || '');
-    setEditInstalasi(r.instalasi ? r.instalasi.map((i) => ({ ...i })) : []);
+    setEditInstalasi(parsed.unitItems.map((i) => ({ ...i })));
   };
 
   const handleSaveReportEdit = async () => {
     if (!editReport) return;
-    const awal = Math.max(0, Number(editMeterAwal) || 0);
-    const akhir = Math.max(0, Number(editMeterAkhir) || 0);
-    if (akhir < awal) {
-      return onToast('Meter Akhir tidak boleh lebih kecil dari Meter Awal.', 'error');
-    }
-    const produksi = Number((akhir - awal).toFixed(2));
-    const hasAlert = editInstalasi.some((i) => i.status !== 'Normal');
+    const instalasi = buildQualityInstalasi(
+      editKejernihan,
+      editKapasitas,
+      editInstalasi,
+      LIMITS.INSTALASI_MAX
+    );
+    const hasAlert = instalasi.some((i) => i.status !== 'Normal');
 
     setSavingReport(true);
     try {
       await updateDoc(doc(db, 'reports', editReport.id), {
         shift: (editShift.trim() || editReport.shift).slice(0, 60),
-        meterAwal: awal,
-        meterAkhir: akhir,
-        produksi,
-        ph: Math.min(14, Math.max(0, Number(editPh) || 0)),
-        ntu: Math.min(10000, Math.max(0, Number(editNtu) || 0)),
-        klor: Math.min(100, Math.max(0, Number(editKlor) || 0)),
-        instalasi: editInstalasi.length > 0 ? editInstalasi : editReport.instalasi,
+        instalasi,
         hasAlert,
         catatan: editCatatan.trim().slice(0, LIMITS.NOTE_MAX),
         updatedAt: serverTimestamp(),
@@ -348,15 +345,17 @@ export function AdminDashboardTab({
               className="text-left bg-white border border-slate-200 hover:border-brand-300 rounded-2xl p-4 space-y-1 transition-colors"
             >
               <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-                <span>Produksi Hari Ini</span>
+                <span>Laporan Hari Ini</span>
                 <Droplets className="w-4 h-4 text-brand-600" />
               </div>
               <div className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-slate-900">
-                {loading ? '—' : stats.totalProduksi.toLocaleString('id-ID')}
-                <span className="text-xs font-sans font-medium text-slate-500 ml-1">m³</span>
+                {loading ? '—' : stats.todayReportCount}
+                <span className="text-xs font-sans font-medium text-slate-500 ml-1">laporan</span>
               </div>
               <div className="text-[11px] text-brand-700 font-semibold">
-                {stats.todayReportCount} laporan masuk →
+                {stats.instAlerts.length > 0
+                  ? `${stats.instAlerts.length} catatan perhatian →`
+                  : 'Pantau riwayat →'}
               </div>
             </button>
 
@@ -473,11 +472,11 @@ export function AdminDashboardTab({
             </div>
           )}
 
-          {/* 7-Day Production Chart */}
+          {/* 7-Day Daily Report Chart */}
           <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Produksi Air 7 Hari Terakhir</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Akumulasi kubikasi produksi harian (m³)</p>
+              <h3 className="text-sm font-bold text-slate-900">Laporan Harian 7 Hari Terakhir</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Jumlah laporan normal & yang perlu perhatian</p>
             </div>
 
             <div className="h-56 w-full">
@@ -485,12 +484,12 @@ export function AdminDashboardTab({
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
                   <Tooltip
-                    formatter={(val) => [`${Number(val).toLocaleString('id-ID')} m³`, 'Produksi']}
                     contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '12px' }}
                   />
-                  <Bar dataKey="produksi" fill="#0891b2" radius={[6, 6, 0, 0]} maxBarSize={40} />
+                  <Bar dataKey="normal" name="Normal" stackId="a" fill="#059669" radius={[0, 0, 0, 0]} maxBarSize={36} />
+                  <Bar dataKey="perhatian" name="Perhatian" stackId="a" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={36} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -515,28 +514,36 @@ export function AdminDashboardTab({
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {reports.slice(0, 4).map((r) => (
-                  <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate">{r.petugasName}</div>
-                      <div className="text-slate-500">
-                        {formatShortDateId(r.tanggal)} · Shift {r.shift} · pH {r.ph}
+                {reports.slice(0, 4).map((r) => {
+                  const parsed = parseReportQuality(r);
+                  return (
+                    <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{r.petugasName}</div>
+                        <div className="text-slate-500 truncate">
+                          {formatShortDateId(r.tanggal)} · Shift {r.shift}
+                          {parsed.hasQualityFields
+                            ? ` · ${parsed.kejernihan || '-'} · ${parsed.kapasitas || '-'}`
+                            : ` · pH ${r.ph}`}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        {!parsed.hasQualityFields && parsed.hasLegacyMetrics && (
+                          <div className="font-mono tabular-nums font-bold text-slate-900">
+                            {r.produksi.toLocaleString('id-ID')} m³
+                          </div>
+                        )}
+                        <div
+                          className={`text-[10px] font-bold ${
+                            r.hasAlert ? 'text-rose-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {r.hasAlert ? 'Perhatian' : 'Normal'}
+                        </div>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-mono tabular-nums font-bold text-slate-900">
-                        {r.produksi.toLocaleString('id-ID')} m³
-                      </div>
-                      <div
-                        className={`text-[10px] font-bold ${
-                          r.hasAlert ? 'text-rose-600' : 'text-emerald-600'
-                        }`}
-                      >
-                        {r.hasAlert ? 'Peringatan' : 'Normal'}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -659,19 +666,19 @@ export function AdminDashboardTab({
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-3 text-center">
-              <div className="text-[11px] text-slate-500 font-medium">Total Produksi</div>
-              <div className="font-mono tabular-nums text-lg font-bold text-brand-700 mt-0.5">
-                {historySummary.totalProd.toLocaleString('id-ID')} <span className="text-xs font-sans">m³</span>
-              </div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-3 text-center">
-              <div className="text-[11px] text-slate-500 font-medium">Rata-rata pH</div>
+              <div className="text-[11px] text-slate-500 font-medium">Air Jernih</div>
               <div className="font-mono tabular-nums text-lg font-bold text-emerald-700 mt-0.5">
-                {historySummary.avgPh}
+                {historySummary.jernihCount}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-3 text-center">
-              <div className="text-[11px] text-slate-500 font-medium">Peringatan Alat</div>
+              <div className="text-[11px] text-slate-500 font-medium">Kapasitas Cukup</div>
+              <div className="font-mono tabular-nums text-lg font-bold text-brand-700 mt-0.5">
+                {historySummary.cukupCount}
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3 text-center">
+              <div className="text-[11px] text-slate-500 font-medium">Perhatian</div>
               <div
                 className={`font-mono tabular-nums text-lg font-bold mt-0.5 ${
                   historySummary.alertCount > 0 ? 'text-rose-700' : 'text-emerald-700'
@@ -690,7 +697,8 @@ export function AdminDashboardTab({
           ) : (
             <div className="space-y-3">
               {filteredReports.map((r) => {
-                const alertItems = (r.instalasi || []).filter((i) => i.status !== 'Normal');
+                const parsed = parseReportQuality(r);
+                const alertItems = parsed.unitItems.filter((i) => i.status !== 'Normal');
                 return (
                   <article key={r.id} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
@@ -707,44 +715,55 @@ export function AdminDashboardTab({
                             : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         }`}
                       >
-                        {r.hasAlert ? 'Ada Peringatan' : 'Normal'}
+                        {r.hasAlert ? 'Perlu Perhatian' : 'Normal'}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-2 bg-slate-50 rounded-xl p-2.5 text-center">
-                      <div>
-                        <div className="text-[10px] text-slate-500">Produksi</div>
-                        <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-brand-800">
-                          {r.produksi.toLocaleString('id-ID')} m³
+                    {parsed.hasQualityFields ? (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className={`rounded-xl border px-3 py-2 ${getKejernihanBadgeClass(parsed.kejernihan)}`}>
+                          <div className="text-[10px] font-medium opacity-80">Kejernihan</div>
+                          <div className="text-sm font-bold mt-0.5">{parsed.kejernihan || '-'}</div>
+                        </div>
+                        <div className={`rounded-xl border px-3 py-2 ${getKapasitasBadgeClass(parsed.kapasitas)}`}>
+                          <div className="text-[10px] font-medium opacity-80">Kapasitas</div>
+                          <div className="text-sm font-bold mt-0.5">{parsed.kapasitas || '-'}</div>
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] text-slate-500">pH</div>
-                        <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900">
-                          {r.ph}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] text-slate-500">NTU</div>
-                        <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900">
-                          {r.ntu}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] text-slate-500">Klor</div>
-                        <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900">
-                          {r.klor}
-                        </div>
-                      </div>
-                    </div>
+                    ) : null}
 
-                    <div className="text-[11px] text-slate-500 font-mono">
-                      Meter: {r.meterAwal.toLocaleString('id-ID')} → {r.meterAkhir.toLocaleString('id-ID')} m³
-                    </div>
+                    {parsed.hasLegacyMetrics && (
+                      <div className="grid grid-cols-4 gap-2 bg-slate-50 rounded-xl p-2.5 text-center">
+                        <div>
+                          <div className="text-[10px] text-slate-500">Produksi</div>
+                          <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-brand-800">
+                            {r.produksi.toLocaleString('id-ID')} m³
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">pH</div>
+                          <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900">
+                            {r.ph}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">NTU</div>
+                          <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900">
+                            {r.ntu}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Klor</div>
+                          <div className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900">
+                            {r.klor}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {alertItems.length > 0 && (
                       <div className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                        <span className="font-bold">Kondisi perlu perhatian:</span>{' '}
+                        <span className="font-bold">Instalasi perlu perhatian:</span>{' '}
                         {alertItems.map((i) => `${i.nama} (${i.status})`).join(', ')}
                       </div>
                     )}
@@ -837,68 +856,53 @@ export function AdminDashboardTab({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">Meter Awal (m³)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={editMeterAwal}
-                  onChange={(e) => setEditMeterAwal(e.target.value)}
-                  className="w-full mt-0.5 min-h-[40px] px-3 rounded-xl border border-slate-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">Meter Akhir (m³)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={editMeterAkhir}
-                  onChange={(e) => setEditMeterAkhir(e.target.value)}
-                  className="w-full mt-0.5 min-h-[40px] px-3 rounded-xl border border-slate-200 font-mono text-sm"
-                />
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                Kejernihan Air
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {KEJERNIHAN_OPTIONS.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setEditKejernihan(opt)}
+                    className={`min-h-[38px] px-2 rounded-xl border text-xs font-bold ${
+                      editKejernihan === opt
+                        ? opt === 'Keruh'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : opt === 'Sedikit Keruh'
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="text-xs bg-brand-50 border border-brand-100 rounded-xl px-3 py-2 flex justify-between">
-              <span className="text-brand-800 font-medium">Produksi Otomatis</span>
-              <span className="font-mono font-bold text-brand-900">
-                {Math.max(0, Number(((Number(editMeterAkhir) || 0) - (Number(editMeterAwal) || 0)).toFixed(2)))} m³
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">pH</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={editPh}
-                  onChange={(e) => setEditPh(e.target.value)}
-                  className="w-full mt-0.5 min-h-[40px] px-2.5 rounded-xl border border-slate-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">NTU</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={editNtu}
-                  onChange={(e) => setEditNtu(e.target.value)}
-                  className="w-full mt-0.5 min-h-[40px] px-2.5 rounded-xl border border-slate-200 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600">Klor</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={editKlor}
-                  onChange={(e) => setEditKlor(e.target.value)}
-                  className="w-full mt-0.5 min-h-[40px] px-2.5 rounded-xl border border-slate-200 font-mono text-sm"
-                />
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                Kapasitas Air
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {KAPASITAS_OPTIONS.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setEditKapasitas(opt)}
+                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
+                      editKapasitas === opt
+                        ? opt === 'Kurang'
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
               </div>
             </div>
 

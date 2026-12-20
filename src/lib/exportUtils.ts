@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatMonthId, formatRp, formatShortDateId, getTodayIsoDate } from '@/src/lib/format';
+import { parseReportQuality } from '@/src/lib/reportQuality';
 import type {
   AttendanceRecord,
   DailyReport,
@@ -119,33 +120,30 @@ function mapReportsRows(reports: DailyReport[]) {
     'Tanggal',
     'Shift',
     'Petugas',
-    'Meter Awal',
-    'Meter Akhir',
-    'Produksi (m³)',
-    'pH',
-    'NTU',
-    'Klor',
+    'Kejernihan',
+    'Kapasitas',
     'Status Alat',
     'Catatan',
   ];
   const rows: CellValue[][] = reports.map((r) => {
-    const alertUnits = (r.instalasi || [])
+    const parsed = parseReportQuality(r);
+    const alertUnits = parsed.unitItems
       .filter((i) => i.status !== 'Normal')
       .map((i) => `${i.nama}: ${i.status}`)
       .join('; ');
+    const legacyInfo =
+      !parsed.hasQualityFields && parsed.hasLegacyMetrics
+        ? `(${r.produksi} m³, pH ${r.ph}, NTU ${r.ntu}, Klor ${r.klor})`
+        : '';
     return [
       r.reportCode,
       r.tanggal,
       r.shift,
       r.petugasName,
-      r.meterAwal,
-      r.meterAkhir,
-      r.produksi,
-      r.ph,
-      r.ntu,
-      r.klor,
-      r.hasAlert ? alertUnits || 'Waspada' : 'Normal',
-      r.catatan || '-',
+      parsed.kejernihan || (parsed.hasLegacyMetrics ? `NTU ${r.ntu}` : '-'),
+      parsed.kapasitas || (parsed.hasLegacyMetrics ? `${r.produksi} m³` : '-'),
+      alertUnits || (r.hasAlert ? 'Perlu Perhatian' : 'Normal'),
+      [r.catatan, legacyInfo].filter(Boolean).join(' ') || '-',
     ];
   });
   return { headers, rows };
@@ -162,11 +160,12 @@ export function exportReportsPdf(
   utilityName?: string
 ): void {
   const { headers, rows } = mapReportsRows(reports);
-  const totalProd = reports.reduce((s, r) => s + (Number(r.produksi) || 0), 0);
+  const jernihCount = reports.filter((r) => parseReportQuality(r).kejernihan === 'Jernih').length;
+  const cukupCount = reports.filter((r) => parseReportQuality(r).kapasitas === 'Cukup').length;
   downloadPdf(
     `laporan_harian_pamdes_${getTodayIsoDate()}.pdf`,
-    'Laporan Harian Produksi & Kualitas Air',
-    `${subtitle}  ·  ${reports.length} laporan  ·  Total ${totalProd.toLocaleString('id-ID')} m³`,
+    'Laporan Harian Kualitas & Operasional Air',
+    `${subtitle}  ·  ${reports.length} laporan  ·  Jernih: ${jernihCount}  ·  Kapasitas Cukup: ${cukupCount}`,
     headers,
     rows,
     'landscape',

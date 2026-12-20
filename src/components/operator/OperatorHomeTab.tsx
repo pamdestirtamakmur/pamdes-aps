@@ -13,6 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { formatRp, formatShortDateId, getTodayIsoDate, matchesOperator } from '@/src/lib/format';
+import { parseReportQuality } from '@/src/lib/reportQuality';
 import type {
   AttendanceRecord,
   DailyReport,
@@ -147,13 +148,7 @@ export function OperatorHomeTab({
     };
   }, [tasks, claims, employeeId, petugasName]);
 
-  const todayProduksi = useMemo(
-    () =>
-      Number(
-        todayReports.reduce((sum, r) => sum + (Number(r.produksi) || 0), 0).toFixed(1)
-      ),
-    [todayReports]
-  );
+  const latestTodayReport = todayReports[0] ? parseReportQuality(todayReports[0]) : null;
 
   const firstName = petugasName.trim().split(/\s+/)[0] || 'Tim';
 
@@ -245,7 +240,9 @@ export function OperatorHomeTab({
             <div className="text-[11px] text-slate-500 font-medium">Laporan Hari Ini</div>
             <div className="text-xs font-bold text-slate-900 truncate">
               {todayReports.length > 0
-                ? `${todayReports.length}x · ${todayProduksi} m³`
+                ? latestTodayReport?.hasQualityFields
+                  ? `${todayReports.length}x · ${latestTodayReport.kejernihan || '-'}`
+                  : `${todayReports.length}x terkirim`
                 : 'Belum Lapor'}
             </div>
           </div>
@@ -434,30 +431,37 @@ export function OperatorHomeTab({
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {reports.slice(0, 3).map((r) => (
-              <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <div className="font-mono text-slate-500">
-                    {formatShortDateId(r.tanggal)} · Shift {r.shift}
+            {reports.slice(0, 3).map((r) => {
+              const parsed = parseReportQuality(r);
+              return (
+                <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-mono text-slate-500">
+                      {formatShortDateId(r.tanggal)} · Shift {r.shift}
+                    </div>
+                    <div className="text-slate-700 font-semibold mt-0.5 truncate">
+                      {parsed.hasQualityFields
+                        ? `${parsed.kejernihan || '-'} · Kapasitas ${parsed.kapasitas || '-'}`
+                        : `pH ${r.ph} · NTU ${r.ntu} · Klor ${r.klor}`}
+                    </div>
                   </div>
-                  <div className="text-slate-700 font-medium mt-0.5">
-                    pH {r.ph} · NTU {r.ntu} · Klor {r.klor}
+                  <div className="text-right shrink-0">
+                    {!parsed.hasQualityFields && parsed.hasLegacyMetrics && (
+                      <div className="font-mono tabular-nums font-bold text-slate-900">
+                        {r.produksi.toLocaleString('id-ID')} m³
+                      </div>
+                    )}
+                    <div
+                      className={`text-[10px] font-bold ${
+                        r.hasAlert ? 'text-rose-600' : 'text-emerald-600'
+                      }`}
+                    >
+                      {r.hasAlert ? 'Perlu Perhatian' : 'Normal'}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="font-mono tabular-nums font-bold text-slate-900">
-                    {r.produksi.toLocaleString('id-ID')} m³
-                  </div>
-                  <div
-                    className={`text-[10px] font-bold ${
-                      r.hasAlert ? 'text-rose-600' : 'text-emerald-600'
-                    }`}
-                  >
-                    {r.hasAlert ? 'Ada Peringatan' : 'Normal'}
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

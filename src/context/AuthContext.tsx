@@ -1,6 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -47,6 +49,8 @@ interface AuthContextValue {
   isActive: boolean;
   role: UserRole;
   signInWithGoogle: () => Promise<void>;
+  signInAdminWithEmail: (email: string, password: string) => Promise<UnlockResult>;
+  sendAdminPasswordReset: (email: string) => Promise<UnlockResult>;
   unlockWithAccessCode: (
     mode: 'admin' | 'operator',
     code: string,
@@ -71,6 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const pendingAdminAutoUnlockRef = useRef(false);
 
   useEffect(() => {
     let unsubscribeProfile: (() => void) | null = null;
@@ -213,9 +218,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [accessSession, authReady, isAdmin, user]);
 
+  // Auto-open Admin panel immediately after verified Email/Password Admin sign-in
+  useEffect(() => {
+    if (!pendingAdminAutoUnlockRef.current || !authReady || !user) return;
+    if (!user.emailVerified) {
+      pendingAdminAutoUnlockRef.current = false;
+      return;
+    }
+    if (isAdmin) {
+      pendingAdminAutoUnlockRef.current = false;
+      const nextSession: AccessSession = {
+        mode: 'admin',
+        employeeId: 'ADMIN',
+        name: profile?.displayName || user.displayName || 'Admin',
+        jabatan: 'Administrator',
+      };
+      setAccessSession(nextSession);
+      localStorage.setItem(sessionStorageKey(user.uid), JSON.stringify(nextSession));
+    }
+  }, [authReady, user, isAdmin, profile]);
+
   const signInWithGoogle = async () => {
     setSigningIn(true);
     setAuthError(null);
+    pendingAdminAutoUnlockRef.current = false;
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
@@ -229,6 +255,98 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const signInAdminWithEmail = async (
+    rawEmail: string,
+    password: string
+  ): Promise<UnlockResult> => {
+    const email = rawEmail.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      return { ok: false, error: 'Masukkan alamat email Admin yang valid.' };
+    }
+    if (!password || password.length < 6) {
+      return { ok: false, error: 'Kata sandi/PIN Admin minimal 6 karakter.' };
+    }
+
+    setSigningIn(true);
+    setAuthError(null);
+    pendingAdminAutoUnlockRef.current = true;
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      if (!cred.user.emailVerified) {
+        pendingAdminAutoUnlockRef.current = false;
+        return {
+          ok: false,
+          error:
+            'Email ini belum terverifikasi. Cek kotak masuk email Anda atau gunakan tautan reset kata sandi untuk memverifikasi.',
+        };
+      }
+      return { ok: true };
+    } catch (err: unknown) {
+      pendingAdminAutoUnlockRef.current = false;
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        return {
+          ok: false,
+          error:
+            'Login Email belum diaktifkan. Aktifkan di Firebase Console → Authentication → Sign-in method → Email/Password.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return {
+          ok: false,
+          error:
+            'Email atau kata sandi/PIN salah. Jika akun dibuat lewat Google, klik "Atur Kata Sandi" dulu.',
+        };
+      }
+      if (code === 'auth/invalid-email') {
+        return { ok: false, error: 'Format email tidak valid.' };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          error: 'Terlalu banyak percobaan gagal. Tunggu sebentar lalu coba lagi.',
+        };
+      }
+      if (code === 'auth/network-request-failed') {
+        return { ok: false, error: 'Koneksi internet bermasalah. Coba kembali.' };
+      }
+      return { ok: false, error: 'Gagal masuk dengan Email Admin. Silakan coba lagi.' };
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const sendAdminPasswordReset = async (rawEmail: string): Promise<UnlockResult> => {
+    const email = rawEmail.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      return { ok: false, error: 'Isi alamat email Admin terlebih dahulu.' };
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      return { ok: true };
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        return {
+          ok: false,
+          error:
+            'Metode Email/Password belum diaktifkan di Firebase Console → Authentication → Sign-in method.',
+        };
+      }
+      if (code === 'auth/user-not-found') {
+        return { ok: false, error: 'Email tersebut belum terdaftar di Firebase Auth.' };
+      }
+      if (code === 'auth/invalid-email') {
+        return { ok: false, error: 'Format email tidak valid.' };
+      }
+      return { ok: false, error: 'Gagal mengirim link atur kata sandi. Coba lagi.' };
     }
   };
 
@@ -331,6 +449,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isActive,
         role,
         signInWithGoogle,
+        signInAdminWithEmail,
+        sendAdminPasswordReset,
         unlockWithAccessCode,
         lockSession,
         logout,
