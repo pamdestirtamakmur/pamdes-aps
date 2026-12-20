@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public operational profile for an authenticated Google user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["operator", "admin"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "photoURL", "role", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing verified user email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Authoritative marker granting admin role to a UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Operational employee roster managed by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "jabatan": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "jabatan", "status", "codeHash", "createdAt", "updatedAt"]
+    },
+    "EmployeeCredentials": {
+      "title": "EmployeeCredentials",
+      "description": "Admin-only private employee phone and plaintext access code.",
+      "type": "object",
+      "properties": {
+        "accessCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[a-zA-Z0-9]+$" },
+        "phone": { "type": "string", "maxLength": 30 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accessCode", "phone", "updatedAt"]
+    },
+    "AccessCodeLookup": {
+      "title": "AccessCodeLookup",
+      "description": "Hashed access code lookup doc enabling non-enumerable verification.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["operator", "admin"] },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 100 },
+        "jabatan": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "employeeId", "employeeName", "jabatan", "active", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Centralized PAMDES configuration: utility name, workload tiers, shifts, and units.",
+      "type": "object",
+      "properties": {
+        "utilityName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "workloadTiers": { "type": "array", "description": "1 to 10 workload tiers with label & tariff." },
+        "shifts": { "type": "array", "description": "1 to 10 shift definitions with label, start, end." },
+        "instalasiUnits": { "type": "array", "description": "1 to 20 installation unit names." },
+        "adminCodeHash": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["utilityName", "workloadTiers", "shifts", "instalasiUnits", "adminCodeHash", "updatedBy", "updatedAt"]
+    },
+    "TeamSchedule": {
+      "title": "TeamSchedule",
+      "description": "Shift schedule assignment per employee and date.",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "shiftLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "note": { "type": "string", "maxLength": 200 },
+        "scope": { "type": "string", "enum": ["team"] },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "employeeId", "employeeName", "shiftLabel", "note", "scope", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed real-time camera selfie or documentation thumbnail (<= 140KB data URL).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["selfie", "report", "task"] },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 160000 },
+        "capturedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "dataUrl", "capturedAt", "createdAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Master stock item managed by Admin and consumed by Operators.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "scope": { "type": "string", "enum": ["team"] },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "name", "category", "unit", "stock", "minStock", "scope", "createdAt", "updatedAt"]
+    },
+    "StockMutation": {
+      "title": "StockMutation",
+      "description": "Audit log for incoming/outgoing stock changes synced with operator usage.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "type": { "type": "string", "enum": ["Masuk", "Keluar"] },
+        "qty": { "type": "number" },
+        "stockAfter": { "type": "number" },
+        "source": { "type": "string", "enum": ["Restock Admin", "Koreksi Admin", "Ambil Langsung OPT", "Tugas WO"] },
+        "refCode": { "type": "string", "maxLength": 40 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemName", "unit", "type", "qty", "stockAfter", "source", "refCode", "actorUid", "actorName", "note", "tanggal", "createdAt"]
+    },
+    "DailyReport": {
+      "title": "DailyReport",
+      "description": "Daily water production, quality readings, and installation checklist report.",
+      "type": "object",
+      "properties": {
+        "reportCode": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "shift": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "petugasName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "meterAwal": { "type": "number" },
+        "meterAkhir": { "type": "number" },
+        "produksi": { "type": "number" },
+        "ph": { "type": "number" },
+        "ntu": { "type": "number" },
+        "klor": { "type": "number" },
+        "instalasi": { "type": "array" },
+        "hasAlert": { "type": "boolean" },
+        "catatan": { "type": "string", "maxLength": 600 },
+        "photoId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportCode", "tanggal", "shift", "ownerId", "employeeId", "petugasName", "meterAwal", "meterAkhir", "produksi", "ph", "ntu", "klor", "instalasi", "hasAlert", "catatan", "photoId", "createdAt", "updatedAt"]
+    },
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "description": "Work order created by Admin or self-initiated by Operator, with used stock items, photo, workload rating, and monthly claim linkage.",
+      "type": "object",
+      "properties": {
+        "woCode": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["team"] },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "jenis": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "pelanggan": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "alamat": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "catatan": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Menunggu", "Selesai", "Tervalidasi"] },
+        "beban": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "insentif": { "type": "integer" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByRole": { "type": "string", "enum": ["admin", "operator"] },
+        "operatorId": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "operatorName": { "type": "string", "maxLength": 100 },
+        "material": { "type": "string", "maxLength": 500 },
+        "usedItems": { "type": "array" },
+        "catatanSelesai": { "type": "string", "maxLength": 600 },
+        "photoId": { "type": "string", "maxLength": 128 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "validatedBy": { "type": "string", "maxLength": 128 },
+        "validatedAt": { "type": "string", "maxLength": 40 },
+        "claimId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["woCode", "scope", "tanggal", "jenis", "pelanggan", "alamat", "catatan", "status", "beban", "insentif", "createdBy", "createdByRole", "operatorId", "employeeId", "operatorName", "material", "usedItems", "catatanSelesai", "photoId", "completedAt", "validatedBy", "validatedAt", "claimId", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Shift attendance record with real-time selfie photo IDs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "petugasName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "shift": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "jamMasuk": { "type": "string", "minLength": 4, "maxLength": 12 },
+        "jamPulang": { "type": "string", "maxLength": 12 },
+        "selfieInId": { "type": "string", "maxLength": 128 },
+        "selfieOutId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "employeeId", "petugasName", "tanggal", "shift", "jamMasuk", "jamPulang", "selfieInId", "selfieOutId", "createdAt", "updatedAt"]
+    },
+    "IncentiveClaim": {
+      "title": "IncentiveClaim",
+      "description": "Monthly incentive claim submitted by Operator and approved/rejected by Admin.",
+      "type": "object",
+      "properties": {
+        "claimCode": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "petugasName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "taskCount": { "type": "integer" },
+        "totalAmount": { "type": "integer" },
+        "taskIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["Menunggu ACC", "Disetujui", "Ditolak"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimCode", "monthKey", "ownerId", "employeeId", "petugasName", "taskCount", "totalAmount", "taskIds", "status", "note", "adminNote", "reviewedBy", "reviewedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Public operational profile." },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivateInfo" }, "description": "Isolated user email." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Admin role markers." },
+    "/employees/{empId}": { "schema": { "$ref": "#/entities/Employee" }, "description": "Employee master roster." },
+    "/employees/{empId}/private/{docId}": { "schema": { "$ref": "#/entities/EmployeeCredentials" }, "description": "Admin-only access code and phone." },
+    "/accessCodes/{codeHash}": { "schema": { "$ref": "#/entities/AccessCodeLookup" }, "description": "Hashed access code verification doc." },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "System config doc." },
+    "/schedules/{scheduleId}": { "schema": { "$ref": "#/entities/TeamSchedule" }, "description": "Shift schedule assignments." },
+    "/media/{mediaId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Compressed real-time camera photos." },
+    "/inventory/{itemId}": { "schema": { "$ref": "#/entities/InventoryItem" }, "description": "Stock items catalog." },
+    "/stockMutations/{mutationId}": { "schema": { "$ref": "#/entities/StockMutation" }, "description": "Incoming/outgoing stock mutation log." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/DailyReport" }, "description": "Daily production & water quality reports." },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/WorkOrder" }, "description": "Field work orders (Admin & self-initiated Operator)." },
+    "/attendance/{attendanceId}": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Shift attendance records with selfie photo IDs." },
+    "/incentiveClaims/{claimId}": { "schema": { "$ref": "#/entities/IncentiveClaim" }, "description": "Monthly incentive claims pending Admin ACC." }
+  }
+}

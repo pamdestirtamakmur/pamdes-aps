@@ -1,0 +1,740 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HELPERS ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'pamdestirtamakmur@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveOperator() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isValidDateString(s) {
+      return s is string && s.size() == 10 && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidMonthKey(s) {
+      return s is string && s.size() == 7 && s.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoURL', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.role in ['operator', 'admin']
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data, userId) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['name', 'jabatan', 'status', 'codeHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'jabatan', 'status', 'codeHash', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 80
+        && data.status in ['active', 'inactive']
+        && data.codeHash is string && data.codeHash.size() == 64 && data.codeHash.matches('^[a-f0-9]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeCredentials(data) {
+      return data.keys().hasAll(['accessCode', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['accessCode', 'phone', 'updatedAt'])
+        && data.accessCode is string && data.accessCode.size() >= 4 && data.accessCode.size() <= 20 && data.accessCode.matches('^[a-zA-Z0-9]+$')
+        && data.phone is string && data.phone.size() <= 30
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessCodeLookup(data) {
+      return data.keys().hasAll(['kind', 'employeeId', 'employeeName', 'jabatan', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['kind', 'employeeId', 'employeeName', 'jabatan', 'active', 'updatedAt'])
+        && data.kind in ['operator', 'admin']
+        && data.employeeId is string && data.employeeId.size() <= 128
+        && data.employeeName is string && data.employeeName.size() <= 100
+        && data.jabatan is string && data.jabatan.size() <= 80
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['utilityName', 'workloadTiers', 'shifts', 'instalasiUnits', 'adminCodeHash', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['utilityName', 'workloadTiers', 'shifts', 'instalasiUnits', 'adminCodeHash', 'updatedBy', 'updatedAt'])
+        && data.utilityName is string && data.utilityName.size() >= 2 && data.utilityName.size() <= 100
+        && data.workloadTiers is list && data.workloadTiers.size() >= 1 && data.workloadTiers.size() <= 10
+        && data.workloadTiers[0] is map
+        && data.workloadTiers[0].keys().hasAll(['label', 'tarif', 'deskripsi'])
+        && data.workloadTiers[0].keys().hasOnly(['label', 'tarif', 'deskripsi'])
+        && data.workloadTiers[0].label is string && data.workloadTiers[0].label.size() >= 1 && data.workloadTiers[0].label.size() <= 60
+        && data.workloadTiers[0].tarif is int && data.workloadTiers[0].tarif >= 0 && data.workloadTiers[0].tarif <= 100000000
+        && data.workloadTiers[0].deskripsi is string && data.workloadTiers[0].deskripsi.size() <= 160
+        && data.shifts is list && data.shifts.size() >= 1 && data.shifts.size() <= 10
+        && data.shifts[0] is map
+        && data.shifts[0].keys().hasAll(['label', 'start', 'end'])
+        && data.shifts[0].keys().hasOnly(['label', 'start', 'end'])
+        && data.shifts[0].label is string && data.shifts[0].label.size() >= 1 && data.shifts[0].label.size() <= 40
+        && data.shifts[0].start is string && data.shifts[0].start.size() == 5
+        && data.shifts[0].end is string && data.shifts[0].end.size() == 5
+        && data.instalasiUnits is list && data.instalasiUnits.size() >= 1 && data.instalasiUnits.size() <= 20
+        && data.instalasiUnits[0] is string && data.instalasiUnits[0].size() >= 1 && data.instalasiUnits[0].size() <= 80
+        && data.adminCodeHash is string && data.adminCodeHash.size() <= 64
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamSchedule(data) {
+      return data.keys().hasAll(['tanggal', 'employeeId', 'employeeName', 'shiftLabel', 'note', 'scope', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['tanggal', 'employeeId', 'employeeName', 'shiftLabel', 'note', 'scope', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidDateString(data.tanggal)
+        && isValidId(data.employeeId)
+        && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100
+        && data.shiftLabel is string && data.shiftLabel.size() >= 1 && data.shiftLabel.size() <= 60
+        && data.note is string && data.note.size() <= 200
+        && data.scope == 'team'
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'dataUrl', 'capturedAt', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'dataUrl', 'capturedAt', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.category in ['selfie', 'report', 'task']
+        && data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 160000
+        && data.dataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        && data.capturedAt is string && data.capturedAt.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll(['sku', 'name', 'category', 'unit', 'stock', 'minStock', 'scope', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sku', 'name', 'category', 'unit', 'stock', 'minStock', 'scope', 'createdAt', 'updatedAt'])
+        && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40 && data.sku.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.stock is number && data.stock >= 0 && data.stock <= 100000000
+        && data.minStock is number && data.minStock >= 0 && data.minStock <= 100000000
+        && data.scope == 'team'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockMutation(data) {
+      return data.keys().hasAll(['itemId', 'itemName', 'unit', 'type', 'qty', 'stockAfter', 'source', 'refCode', 'actorUid', 'actorName', 'note', 'tanggal', 'createdAt'])
+        && data.keys().hasOnly(['itemId', 'itemName', 'unit', 'type', 'qty', 'stockAfter', 'source', 'refCode', 'actorUid', 'actorName', 'note', 'tanggal', 'createdAt'])
+        && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.type in ['Masuk', 'Keluar']
+        && data.qty is number && data.qty > 0 && data.qty <= 10000000
+        && data.stockAfter is number && data.stockAfter >= 0 && data.stockAfter <= 100000000
+        && data.source in ['Restock Admin', 'Koreksi Admin', 'Ambil Langsung OPT', 'Tugas WO']
+        && data.refCode is string && data.refCode.size() <= 40
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.note is string && data.note.size() <= 300
+        && isValidDateString(data.tanggal)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDailyReport(data) {
+      return data.keys().hasAll([
+          'reportCode', 'tanggal', 'shift', 'ownerId', 'employeeId', 'petugasName',
+          'meterAwal', 'meterAkhir', 'produksi', 'ph', 'ntu', 'klor',
+          'instalasi', 'hasAlert', 'catatan', 'photoId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reportCode', 'tanggal', 'shift', 'ownerId', 'employeeId', 'petugasName',
+          'meterAwal', 'meterAkhir', 'produksi', 'ph', 'ntu', 'klor',
+          'instalasi', 'hasAlert', 'catatan', 'photoId', 'createdAt', 'updatedAt'
+        ])
+        && data.reportCode is string && data.reportCode.size() >= 3 && data.reportCode.size() <= 40 && data.reportCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidDateString(data.tanggal)
+        && data.shift is string && data.shift.size() >= 1 && data.shift.size() <= 60
+        && isValidId(data.ownerId)
+        && data.employeeId is string && data.employeeId.size() <= 128
+        && data.petugasName is string && data.petugasName.size() >= 1 && data.petugasName.size() <= 100
+        && data.meterAwal is number && data.meterAwal >= 0 && data.meterAwal <= 100000000
+        && data.meterAkhir is number && data.meterAkhir >= data.meterAwal && data.meterAkhir <= 100000000
+        && data.produksi is number && data.produksi >= 0 && data.produksi <= 100000000
+        && data.produksi <= (data.meterAkhir - data.meterAwal) + 0.01
+        && data.produksi >= (data.meterAkhir - data.meterAwal) - 0.01
+        && data.ph is number && data.ph >= 0 && data.ph <= 14
+        && data.ntu is number && data.ntu >= 0 && data.ntu <= 10000
+        && data.klor is number && data.klor >= 0 && data.klor <= 100
+        && data.instalasi is list && data.instalasi.size() >= 1 && data.instalasi.size() <= 20
+        && data.instalasi[0] is map
+        && data.instalasi[0].keys().hasAll(['nama', 'status'])
+        && data.instalasi[0].keys().hasOnly(['nama', 'status'])
+        && data.instalasi[0].nama is string && data.instalasi[0].nama.size() >= 1 && data.instalasi[0].nama.size() <= 80
+        && data.instalasi[0].status in ['Normal', 'Waspada', 'Rusak']
+        && data.hasAlert is bool
+        && data.catatan is string && data.catatan.size() <= 600
+        && data.photoId is string && data.photoId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkOrder(data) {
+      return data.keys().hasAll([
+          'woCode', 'scope', 'tanggal', 'jenis', 'pelanggan', 'alamat', 'catatan',
+          'status', 'beban', 'insentif', 'createdBy', 'createdByRole', 'operatorId',
+          'employeeId', 'operatorName', 'material', 'usedItems', 'catatanSelesai',
+          'photoId', 'completedAt', 'validatedBy', 'validatedAt', 'claimId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'woCode', 'scope', 'tanggal', 'jenis', 'pelanggan', 'alamat', 'catatan',
+          'status', 'beban', 'insentif', 'createdBy', 'createdByRole', 'operatorId',
+          'employeeId', 'operatorName', 'material', 'usedItems', 'catatanSelesai',
+          'photoId', 'completedAt', 'validatedBy', 'validatedAt', 'claimId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.woCode is string && data.woCode.size() >= 3 && data.woCode.size() <= 40 && data.woCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.scope == 'team'
+        && isValidDateString(data.tanggal)
+        && data.jenis is string && data.jenis.size() >= 2 && data.jenis.size() <= 60
+        && data.pelanggan is string && data.pelanggan.size() >= 2 && data.pelanggan.size() <= 120
+        && data.alamat is string && data.alamat.size() >= 3 && data.alamat.size() <= 240
+        && data.catatan is string && data.catatan.size() <= 600
+        && data.status in ['Menunggu', 'Selesai', 'Tervalidasi']
+        && data.beban is string && data.beban.size() >= 1 && data.beban.size() <= 60
+        && data.insentif is int && data.insentif >= 0 && data.insentif <= 100000000
+        && isValidId(data.createdBy)
+        && data.createdByRole in ['admin', 'operator']
+        && data.operatorId is string && data.operatorId.size() <= 128
+        && data.employeeId is string && data.employeeId.size() <= 128
+        && data.operatorName is string && data.operatorName.size() <= 100
+        && data.material is string && data.material.size() <= 500
+        && data.usedItems is list && data.usedItems.size() <= 20
+        && (data.usedItems.size() == 0 || (
+          data.usedItems[0] is map
+          && data.usedItems[0].keys().hasAll(['itemId', 'itemName', 'qty', 'unit'])
+          && data.usedItems[0].keys().hasOnly(['itemId', 'itemName', 'qty', 'unit'])
+          && data.usedItems[0].qty is number && data.usedItems[0].qty > 0
+        ))
+        && data.catatanSelesai is string && data.catatanSelesai.size() <= 600
+        && data.photoId is string && data.photoId.size() <= 128
+        && data.completedAt is string && data.completedAt.size() <= 40
+        && data.validatedBy is string && data.validatedBy.size() <= 128
+        && data.validatedAt is string && data.validatedAt.size() <= 40
+        && data.claimId is string && data.claimId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'ownerId', 'employeeId', 'petugasName', 'tanggal', 'shift',
+          'jamMasuk', 'jamPulang', 'selfieInId', 'selfieOutId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'employeeId', 'petugasName', 'tanggal', 'shift',
+          'jamMasuk', 'jamPulang', 'selfieInId', 'selfieOutId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.employeeId is string && data.employeeId.size() <= 128
+        && data.petugasName is string && data.petugasName.size() >= 1 && data.petugasName.size() <= 100
+        && isValidDateString(data.tanggal)
+        && data.shift is string && data.shift.size() >= 1 && data.shift.size() <= 60
+        && data.jamMasuk is string && data.jamMasuk.size() >= 4 && data.jamMasuk.size() <= 12
+        && data.jamPulang is string && data.jamPulang.size() <= 12
+        && data.selfieInId is string && data.selfieInId.size() <= 128
+        && data.selfieOutId is string && data.selfieOutId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncentiveClaim(data) {
+      return data.keys().hasAll([
+          'claimCode', 'monthKey', 'ownerId', 'employeeId', 'petugasName',
+          'taskCount', 'totalAmount', 'taskIds', 'status', 'note', 'adminNote',
+          'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'claimCode', 'monthKey', 'ownerId', 'employeeId', 'petugasName',
+          'taskCount', 'totalAmount', 'taskIds', 'status', 'note', 'adminNote',
+          'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.claimCode is string && data.claimCode.size() >= 3 && data.claimCode.size() <= 40 && data.claimCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidMonthKey(data.monthKey)
+        && isValidId(data.ownerId)
+        && data.employeeId is string && data.employeeId.size() <= 128
+        && data.petugasName is string && data.petugasName.size() >= 1 && data.petugasName.size() <= 100
+        && data.taskCount is int && data.taskCount >= 1 && data.taskCount <= 50
+        && data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 500000000
+        && data.taskIds is list && data.taskIds.size() >= 1 && data.taskIds.size() <= 50
+        && data.taskIds[0] is string && data.taskIds[0].size() >= 1 && data.taskIds[0].size() <= 128
+        && data.status in ['Menunggu ACC', 'Disetujui', 'Ditolak']
+        && data.note is string && data.note.size() <= 400
+        && data.adminNote is string && data.adminNote.size() <= 400
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.reviewedAt is string && data.reviewedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ==================== USERS & ADMINS ====================
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().status == 'active')
+          || (incoming().role == 'operator' && incoming().status == 'active')
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'updatedAt']))
+          || (
+            userId == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(docId) && (userId == request.auth.uid || isAdmin());
+        allow list: if isAdmin() || (isVerified() && userId == request.auth.uid && resource.data.uid == request.auth.uid);
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && docId == 'info'
+          && userId == request.auth.uid
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().email == request.auth.token.email
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']))
+            || (
+              userId == request.auth.uid
+              && incoming().email == request.auth.token.email
+              && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminMarker(incoming(), userId)
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ==================== EMPLOYEES & ACCESS CODES ====================
+    match /employees/{empId} {
+      allow get: if isAdmin() && isValidId(empId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(empId)
+        && isValidEmployee(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(empId)
+        && isValidEmployee(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'jabatan', 'status', 'codeHash', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(empId);
+
+      match /private/{docId} {
+        allow get: if isAdmin() && isValidId(empId) && docId == 'credentials';
+        allow list: if false;
+        allow create: if isAdmin() && isValidId(empId) && docId == 'credentials'
+          && isValidEmployeeCredentials(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isAdmin() && isValidId(empId) && docId == 'credentials'
+          && isValidEmployeeCredentials(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['accessCode', 'phone', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(empId) && docId == 'credentials';
+      }
+    }
+
+    match /accessCodes/{codeHash} {
+      // Non-enumerable: exact SHA-256 hash lookup only; listing forbidden
+      allow get: if isVerified() && isValidId(codeHash) && codeHash.size() == 64;
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(codeHash) && codeHash.size() == 64
+        && isValidAccessCodeLookup(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(codeHash) && codeHash.size() == 64
+        && isValidAccessCodeLookup(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'employeeId', 'employeeName', 'jabatan', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(codeHash) && codeHash.size() == 64;
+    }
+
+    // ==================== SETTINGS ====================
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'config' && (isAdmin() || isActiveOperator());
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'config'
+        && isValidAppSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'config'
+        && isValidAppSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'utilityName', 'workloadTiers', 'shifts', 'instalasiUnits', 'adminCodeHash', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(settingId) && settingId == 'config';
+    }
+
+    // ==================== TEAM SCHEDULES ====================
+    match /schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && (isAdmin() || (isActiveOperator() && resource.data.scope == 'team'));
+      allow list: if isAdmin() || (isActiveOperator() && resource.data.scope == 'team');
+
+      allow create: if isAdmin()
+        && isValidId(scheduleId)
+        && isValidTeamSchedule(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(scheduleId)
+        && isValidTeamSchedule(incoming())
+        && incoming().scope == existing().scope
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tanggal', 'employeeId', 'employeeName', 'shiftLabel', 'note', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(scheduleId);
+    }
+
+    // ==================== MEDIA ASSETS (Real-Time Camera Photos) ====================
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && (isAdmin() || (isActiveOperator() && resource.data.ownerId == request.auth.uid));
+      allow list: if false;
+
+      allow create: if (isAdmin() || isActiveOperator())
+        && isValidId(mediaId)
+        && isValidMediaAsset(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(mediaId);
+    }
+
+    // ==================== INVENTORY & STOCK MUTATIONS ====================
+    match /inventory/{itemId} {
+      allow get: if isValidId(itemId) && (isAdmin() || (isActiveOperator() && resource.data.scope == 'team'));
+      allow list: if isAdmin() || (isActiveOperator() && resource.data.scope == 'team');
+
+      allow create: if isAdmin()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && incoming().scope == existing().scope
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin full edit or restock
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'unit', 'stock', 'minStock', 'updatedAt']))
+          // Tier 2: Active operator can only decrement stock during usage
+          || (
+            isActiveOperator()
+            && incoming().stock < existing().stock
+            && incoming().stock >= 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /stockMutations/{mutationId} {
+      allow get: if isVerified() && isValidId(mutationId) && (isAdmin() || resource.data.actorUid == request.auth.uid);
+      allow list: if isAdmin() || (isVerified() && resource.data.actorUid == request.auth.uid);
+
+      allow create: if (isAdmin() || isActiveOperator())
+        && isValidId(mutationId)
+        && isValidStockMutation(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (incoming().type == 'Keluar' && incoming().source in ['Ambil Langsung OPT', 'Tugas WO'])
+        );
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(mutationId);
+    }
+
+    // ==================== DAILY REPORTS ====================
+    match /reports/{reportId} {
+      allow get: if isVerified() && isValidId(reportId) && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if (isAdmin() || isActiveOperator())
+        && isValidId(reportId)
+        && isValidDailyReport(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(reportId)
+        && isValidDailyReport(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().reportCode == existing().reportCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggal', 'shift', 'employeeId', 'petugasName', 'meterAwal', 'meterAkhir',
+            'produksi', 'ph', 'ntu', 'klor', 'instalasi', 'hasAlert', 'catatan', 'photoId', 'updatedAt'
+          ]))
+          || (
+            isActiveOperator()
+            && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['catatan', 'photoId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // ==================== WORK ORDERS ====================
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (isAdmin() || (isActiveOperator() && resource.data.scope == 'team'));
+      allow list: if isAdmin() || (isActiveOperator() && resource.data.scope == 'team');
+
+      allow create: if isVerified()
+        && isValidId(taskId)
+        && isValidWorkOrder(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().beban in ['Belum Dinilai', 'Menunggu Penilaian']
+        && incoming().insentif == 0
+        && incoming().validatedBy == ''
+        && incoming().claimId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().createdByRole == 'admin' && incoming().status == 'Menunggu')
+          || (
+            isActiveOperator()
+            && incoming().createdByRole == 'operator'
+            && incoming().operatorId == request.auth.uid
+            && incoming().status in ['Menunggu', 'Selesai']
+          )
+        );
+
+      allow update: if isVerified()
+        && isValidId(taskId)
+        && isValidWorkOrder(incoming())
+        && incoming().woCode == existing().woCode
+        && incoming().scope == existing().scope
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByRole == existing().createdByRole
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin validates workload, sets incentive, ACC claim, or edits details
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggal', 'jenis', 'pelanggan', 'alamat', 'catatan', 'status',
+            'beban', 'insentif', 'operatorId', 'employeeId', 'operatorName',
+            'material', 'usedItems', 'catatanSelesai', 'photoId', 'completedAt',
+            'validatedBy', 'validatedAt', 'claimId', 'updatedAt'
+          ]))
+          // Tier 2: Active operator completes a Menunggu task
+          || (
+            isActiveOperator()
+            && existing().status == 'Menunggu'
+            && incoming().status == 'Selesai'
+            && incoming().beban == 'Menunggu Penilaian'
+            && incoming().insentif == 0
+            && incoming().operatorId == request.auth.uid
+            && incoming().claimId == ''
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'beban', 'operatorId', 'employeeId', 'operatorName',
+              'material', 'usedItems', 'catatanSelesai', 'photoId', 'completedAt', 'updatedAt'
+            ])
+          )
+          // Tier 3: Active operator links their own validated unclaimed task to a monthly claim
+          || (
+            isActiveOperator()
+            && existing().status == 'Tervalidasi'
+            && existing().operatorId == request.auth.uid
+            && existing().claimId == ''
+            && incoming().claimId.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['claimId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(taskId);
+    }
+
+    // ==================== ATTENDANCE ====================
+    match /attendance/{attendanceId} {
+      allow get: if isVerified() && isValidId(attendanceId) && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if (isAdmin() || isActiveOperator())
+        && isValidId(attendanceId)
+        && isValidAttendanceRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().jamPulang == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(attendanceId)
+        && isValidAttendanceRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().tanggal == existing().tanggal
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'employeeId', 'petugasName', 'shift', 'jamMasuk', 'jamPulang', 'selfieInId', 'selfieOutId', 'updatedAt'
+          ]))
+          || (
+            isActiveOperator()
+            && existing().ownerId == request.auth.uid
+            && existing().jamPulang == ''
+            && incoming().jamPulang.size() >= 4
+            && incoming().diff(existing()).affectedKeys().hasOnly(['jamPulang', 'selfieOutId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(attendanceId);
+    }
+
+    // ==================== MONTHLY INCENTIVE CLAIMS ====================
+    match /incentiveClaims/{claimId} {
+      allow get: if isVerified() && isValidId(claimId) && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if (isAdmin() || isActiveOperator())
+        && isValidId(claimId)
+        && isValidIncentiveClaim(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'Menunggu ACC'
+        && incoming().adminNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().reviewedAt == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(claimId)
+        && isValidIncentiveClaim(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().monthKey == existing().monthKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'reviewedAt', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(claimId);
+    }
+  }
+}

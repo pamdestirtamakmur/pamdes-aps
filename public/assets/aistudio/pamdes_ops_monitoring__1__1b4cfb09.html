@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PAMDES Ops & Monitoring</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: {
+                            50: '#ecfeff', 100: '#cffafe', 200: '#a5f3fc',
+                            500: '#06b6d4', 600: '#0891b2', 700: '#0e7490',
+                            800: '#155e75', 900: '#164e63'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 12px); }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #fff !important; }
+            .print-area { display: block !important; box-shadow: none !important; border: none !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex justify-center">
+
+    <!-- Container Mobile-First -->
+    <div id="app" class="w-full max-w-md bg-slate-50 min-h-screen shadow-xl relative flex flex-col">
+
+        <!-- TOAST NOTIFICATION -->
+        <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] hidden max-w-[92vw] w-max">
+            <div id="toast-inner" class="px-4 py-2.5 rounded-2xl shadow-lg text-xs font-bold text-white flex items-center gap-2 bg-slate-900">
+                <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+                <span id="toast-msg">Berhasil</span>
+            </div>
+        </div>
+
+        <!-- ==================== LAYAR LOGIN ==================== -->
+        <section id="view-login" class="flex-1 flex flex-col justify-between p-6 bg-gradient-to-b from-brand-700 via-brand-800 to-slate-900 text-white">
+            <div class="pt-10 text-center space-y-3">
+                <div class="w-20 h-20 mx-auto rounded-3xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg">
+                    <i class="fa-solid fa-droplet text-4xl text-cyan-300"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold tracking-tight">PAMDES Ops</h1>
+                <p class="text-xs text-cyan-100/90 max-w-xs mx-auto">Monitoring Operasional, Produksi Air, Tiket Lapangan & Klaim Insentif Tim</p>
+            </div>
+
+            <div class="bg-white text-slate-800 rounded-3xl p-5 shadow-2xl space-y-4">
+                <div class="flex bg-slate-100 p-1 rounded-2xl">
+                    <button type="button" id="tab-login-op" onclick="setLoginMode('operator')" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-white text-brand-700 shadow-sm transition">
+                        <i class="fa-solid fa-helmet-safety mr-1"></i> Operator
+                    </button>
+                    <button type="button" id="tab-login-admin" onclick="setLoginMode('admin')" class="flex-1 py-2.5 rounded-xl text-xs font-bold text-slate-500 transition">
+                        <i class="fa-solid fa-user-shield mr-1"></i> Admin
+                    </button>
+                </div>
+
+                <div class="space-y-2">
+                    <label id="login-label" class="text-xs font-semibold text-slate-600 block">Masukkan PIN Pribadi Operator</label>
+                    <input id="login-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••"
+                        class="w-full text-center tracking-[0.5em] text-xl font-extrabold py-3.5 rounded-2xl border-2 border-slate-200 focus:border-brand-500 outline-none bg-slate-50">
+                    <p id="login-hint" class="text-[11px] text-slate-400 text-center">Default Operator: <b>1111</b> (Andi), <b>2222</b> (Budi)</p>
+                </div>
+
+                <button type="button" onclick="handleLogin()" class="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-lg shadow-brand-600/30 active:scale-[0.98] transition">
+                    Masuk Aplikasi <i class="fa-solid fa-arrow-right ml-1"></i>
+                </button>
+            </div>
+
+            <div class="text-center text-[10px] text-cyan-100/60 pb-2">
+                Versi 2.1 • Mobile-First • Offline Ready
+            </div>
+        </section>
+
+        <!-- ==================== LAMAN OPERATOR ==================== -->
+        <div id="view-operator" class="hidden flex-1 flex flex-col">
+            <!-- Header Operator -->
+            <header class="sticky top-0 z-30 bg-brand-700 text-white px-4 py-3.5 shadow-md flex items-center justify-between no-print">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                        <i class="fa-solid fa-droplet text-cyan-300"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold leading-tight">Laman Operator</h2>
+                        <p id="op-header-name" class="text-[11px] text-cyan-100">Petugas: -</p>
+                    </div>
+                </div>
+                <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5">
+                    <i class="fa-solid fa-right-from-bracket"></i> Keluar
+                </button>
+            </header>
+
+            <!-- Main Operator Content -->
+            <main class="flex-1 p-4 pb-24 space-y-4 overflow-y-auto">
+
+                <!-- TAB 1: LAPORAN HARIAN -->
+                <div id="op-tab-harian" class="space-y-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-water text-brand-600"></i> Produksi & Kualitas Air
+                            </h3>
+                            <span id="op-today-date" class="text-[10px] font-semibold bg-brand-50 text-brand-700 px-2.5 py-1 rounded-full"></span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="text-[11px] font-semibold text-slate-500">Shift</label>
+                                <select id="op-shift" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50 outline-none focus:border-brand-500">
+                                    <option value="Pagi">Pagi</option>
+                                    <option value="Sore">Sore</option>
+                                    <option value="Malam">Malam</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-semibold text-slate-500">Total Produksi</label>
+                                <div id="op-produksi-total" class="mt-1 px-3 py-2 rounded-xl bg-brand-50 text-brand-700 font-extrabold text-xs border border-brand-100">0 m³</div>
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-semibold text-slate-500">Meter Awal (m³)</label>
+                                <input id="op-meter-awal" type="number" oninput="hitungProduksi()" placeholder="0" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-semibold text-slate-500">Meter Akhir (m³)</label>
+                                <input id="op-meter-akhir" type="number" oninput="hitungProduksi()" placeholder="0" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">pH Air</label>
+                                <input id="op-ph" type="number" step="0.1" placeholder="7.0" class="w-full mt-1 px-2.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Kekeruhan (NTU)</label>
+                                <input id="op-ntu" type="number" step="0.1" placeholder="1.2" class="w-full mt-1 px-2.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Sisa Klor</label>
+                                <input id="op-klor" type="number" step="0.1" placeholder="0.3" class="w-full mt-1 px-2.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                            </div>
+                        </div>
+
+                        <!-- Foto Kualitas Air -->
+                        <div>
+                            <label class="text-[11px] font-semibold text-slate-500">Foto Kualitas Air Hasil Produksi</label>
+                            <div class="grid grid-cols-2 gap-2 mt-1">
+                                <button type="button" onclick="bukaKameraLangsung('air')" class="py-2.5 px-3 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-brand-200 active:scale-95 transition">
+                                    <i class="fa-solid fa-camera"></i> Kamera Langsung
+                                </button>
+                                <label class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer active:scale-95 transition">
+                                    <i class="fa-solid fa-images"></i> Pilih Galeri
+                                    <input id="op-foto-air" type="file" accept="image/*" onchange="previewFotoAir(event)" class="hidden">
+                                </label>
+                            </div>
+                            <div id="op-foto-preview-wrap" class="hidden mt-2 relative">
+                                <img id="op-foto-preview" src="" alt="Foto Kualitas Air" class="w-full h-40 object-cover rounded-xl border border-slate-200">
+                                <button type="button" onclick="hapusFotoAir()" class="absolute top-2 right-2 bg-rose-600 text-white w-7 h-7 rounded-full text-xs shadow">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Checklist Kondisi Instalasi -->
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-gears text-brand-600"></i> Kondisi Semua Instalasi
+                        </h3>
+                        <div id="op-instalasi-list" class="space-y-2.5"></div>
+                        <div>
+                            <label class="text-[11px] font-semibold text-slate-500">Catatan Tambahan Operasional</label>
+                            <textarea id="op-catatan" rows="2" placeholder="Contoh: Stok tawas menipis, tekanan stabil..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2">
+                        <button type="button" onclick="simpanLaporanHarian(true)" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                            <i class="fa-brands fa-whatsapp text-base"></i> Simpan & Buat Gambar WA
+                        </button>
+                        <button type="button" onclick="simpanLaporanHarian(false)" class="w-full py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                            <i class="fa-solid fa-floppy-disk"></i> Simpan Laporan Saja
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TAB 2: TUGAS WO -->
+                <div id="op-tab-tugas" class="hidden space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-extrabold text-slate-800">Daftar Tugas Lapangan (WO)</h3>
+                        <span id="op-tugas-count" class="text-[11px] font-bold bg-amber-100 text-amber-700 px-2.5 py-0.5 rounded-full">0 Menunggu</span>
+                    </div>
+                    <div id="op-tugas-list" class="space-y-3"></div>
+                </div>
+
+                <!-- TAB 3: RIWAYAT -->
+                <div id="op-tab-riwayat" class="hidden space-y-3">
+                    <h3 class="text-sm font-extrabold text-slate-800">Riwayat Laporan Harian</h3>
+                    <div id="op-riwayat-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- TAB 4: ABSENSI SHIFT -->
+                <div id="op-tab-absen" class="hidden space-y-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-user-clock text-brand-600"></i> Absensi Tim (Shift)
+                            </h3>
+                            <span id="op-absen-date" class="text-[10px] font-semibold bg-brand-50 text-brand-700 px-2.5 py-1 rounded-full"></span>
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-semibold text-slate-500">Pilih Shift Kerja</label>
+                            <select id="op-absen-shift" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 outline-none focus:border-brand-500">
+                                <option value="Pagi (07:00 - 15:00)">Shift Pagi (07:00 - 15:00)</option>
+                                <option value="Sore (15:00 - 23:00)">Shift Sore (15:00 - 23:00)</option>
+                                <option value="Malam (23:00 - 07:00)">Shift Malam (23:00 - 07:00)</option>
+                            </select>
+                        </div>
+                        <div id="op-absen-status-card" class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-600">
+                            Belum ada absensi hari ini.
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="catatAbsen('masuk')" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+                                <i class="fa-solid fa-right-to-bracket"></i> Absen Masuk
+                            </button>
+                            <button type="button" onclick="catatAbsen('pulang')" class="py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+                                <i class="fa-solid fa-right-from-bracket"></i> Absen Pulang
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-extrabold text-slate-700">Riwayat Absensi Anda</h4>
+                        <div id="op-absen-list" class="space-y-2"></div>
+                    </div>
+                </div>
+
+            </main>
+
+            <!-- Bottom Nav Operator -->
+            <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 flex items-center justify-around py-2 safe-bottom z-30 no-print">
+                <button type="button" onclick="switchOpTab('harian')" id="nav-op-harian" class="relative flex flex-col items-center gap-0.5 px-3 py-1 text-brand-600 font-bold">
+                    <i class="fa-solid fa-clipboard-list text-lg"></i>
+                    <span class="text-[10px]">Harian</span>
+                </button>
+                <button type="button" onclick="switchOpTab('tugas')" id="nav-op-tugas" class="relative flex flex-col items-center gap-0.5 px-3 py-1 text-slate-400 font-semibold">
+                    <i class="fa-solid fa-screwdriver-wrench text-lg"></i>
+                    <span class="text-[10px]">Tugas WO</span>
+                    <span id="badge-op-tugas" class="hidden absolute top-0 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow animate-pulse">0</span>
+                </button>
+                <button type="button" onclick="switchOpTab('absen')" id="nav-op-absen" class="relative flex flex-col items-center gap-0.5 px-3 py-1 text-slate-400 font-semibold">
+                    <i class="fa-solid fa-user-clock text-lg"></i>
+                    <span class="text-[10px]">Absensi</span>
+                </button>
+                <button type="button" onclick="switchOpTab('riwayat')" id="nav-op-riwayat" class="relative flex flex-col items-center gap-0.5 px-3 py-1 text-slate-400 font-semibold">
+                    <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                    <span class="text-[10px]">Riwayat</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- ==================== LAMAN ADMIN ==================== -->
+        <div id="view-admin" class="hidden flex-1 flex flex-col">
+            <header class="sticky top-0 z-30 bg-slate-900 text-white px-4 py-3.5 shadow-md flex items-center justify-between no-print">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold leading-tight">Panel Admin</h2>
+                        <p class="text-[11px] text-slate-300">Kontrol, Rekap & Insentif</p>
+                    </div>
+                </div>
+                <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1.5">
+                    <i class="fa-solid fa-right-from-bracket"></i> Keluar
+                </button>
+            </header>
+
+            <main class="flex-1 p-4 pb-24 space-y-4 overflow-y-auto print-area">
+                <!-- TAB 1: DASHBOARD -->
+                <div id="adm-tab-dash" class="space-y-4">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
+                            <div class="text-[10px] font-semibold text-slate-400">Produksi Hari Ini</div>
+                            <div id="adm-stat-produksi" class="text-lg font-extrabold text-brand-700 mt-0.5">0 m³</div>
+                        </div>
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
+                            <div class="text-[10px] font-semibold text-slate-400">Tugas Menunggu</div>
+                            <div id="adm-stat-pending" class="text-lg font-extrabold text-amber-600 mt-0.5">0 WO</div>
+                        </div>
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
+                            <div class="text-[10px] font-semibold text-slate-400">Selesai / Validasi</div>
+                            <div id="adm-stat-done" class="text-lg font-extrabold text-emerald-600 mt-0.5">0 WO</div>
+                        </div>
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
+                            <div class="text-[10px] font-semibold text-slate-400">Alat Waspada/Rusak</div>
+                            <div id="adm-stat-alert" class="text-lg font-extrabold text-rose-600 mt-0.5">0 Unit</div>
+                        </div>
+                    </div>
+
+                    <div id="adm-alert-box" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-3 text-xs text-rose-800 space-y-1">
+                        <div class="font-extrabold flex items-center gap-1.5"><i class="fa-solid fa-triangle-exclamation"></i> Peringatan Instalasi</div>
+                        <div id="adm-alert-detail" class="text-[11px]"></div>
+                    </div>
+
+                    <!-- Form Buat Tiket WO -->
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3 no-print">
+                        <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-plus-circle text-brand-600"></i> Buat Permintaan Tugas (WO)
+                        </h3>
+                        <div>
+                            <label class="text-[10px] font-semibold text-slate-500">Jenis Layanan</label>
+                            <select id="wo-jenis" class="w-full mt-1 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50">
+                                <option value="Pemasangan Baru">Pemasangan Baru</option>
+                                <option value="Perbaikan">Perbaikan</option>
+                                <option value="Penyegelan WM">Penyegelan WM</option>
+                                <option value="Pencopotan WM">Pencopotan WM</option>
+                            </select>
+                            <p class="text-[10px] text-slate-400 mt-1"><i class="fa-solid fa-circle-info mr-1"></i>Beban tugas (Ringan/Sedang/Berat) dinilai Admin setelah pekerjaan selesai.</p>
+                        </div>
+                        <input id="wo-pelanggan" type="text" placeholder="Nama Pelanggan / Lokasi" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                        <input id="wo-alamat" type="text" placeholder="Alamat Lengkap" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                        <textarea id="wo-catatan" rows="2" placeholder="Instruksi / Detail keluhan..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500"></textarea>
+                        <button type="button" onclick="buatTiketWO()" class="w-full py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-lg shadow-brand-600/20 active:scale-[0.98] transition">
+                            <i class="fa-solid fa-paper-plane mr-1"></i> Kirim Tiket WO ke Operator
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TAB 2: REKAP & VALIDASI -->
+                <div id="adm-tab-rekap" class="hidden space-y-3">
+                    <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 space-y-2 no-print">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Dari Tanggal</label>
+                                <input id="filter-start" type="date" onchange="renderAdminRekap()" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Sampai Tanggal</label>
+                                <input id="filter-end" type="date" onchange="renderAdminRekap()" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="exportCSV()" class="py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-file-excel"></i> Export Excel
+                            </button>
+                            <button type="button" onclick="window.print()" class="py-2 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-file-pdf"></i> Cetak PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <h3 class="text-xs font-extrabold text-slate-700">Validasi Tiket WO & Penilaian Beban Kerja</h3>
+                    <div id="adm-rekap-list" class="space-y-2.5"></div>
+
+                    <div class="pt-3 space-y-2">
+                        <h3 class="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-clock text-brand-600"></i> Rekap Absensi Tim (Shift)
+                        </h3>
+                        <div id="adm-absen-list" class="space-y-2"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: REKAP & VALIDASI -->
+                <div id="adm-tab-rekap" class="hidden space-y-3">
+                    <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 space-y-2 no-print">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Dari Tanggal</label>
+                                <input id="filter-start" type="date" onchange="renderAdminRekap()" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Sampai Tanggal</label>
+                                <input id="filter-end" type="date" onchange="renderAdminRekap()" class="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="exportCSV()" class="py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-file-excel"></i> Export Excel
+                            </button>
+                            <button type="button" onclick="window.print()" class="py-2 rounded-xl bg-rose-600 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-file-pdf"></i> Cetak PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <h3 class="text-xs font-extrabold text-slate-700">Validasi Tiket WO & Klaim Insentif</h3>
+                    <div id="adm-rekap-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- TAB 3: SETTING -->
+                <div id="adm-tab-setting" class="hidden space-y-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-coins text-amber-500"></i> Tarif Insentif per Beban Kerja
+                        </h3>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Ringan (Rp)</label>
+                                <input id="set-tarif-ringan" type="number" class="w-full mt-1 px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Sedang (Rp)</label>
+                                <input id="set-tarif-sedang" type="number" class="w-full mt-1 px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-semibold text-slate-500">Berat (Rp)</label>
+                                <input id="set-tarif-berat" type="number" class="w-full mt-1 px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold">
+                            </div>
+                        </div>
+                        <button type="button" onclick="simpanTarif()" class="w-full py-2.5 rounded-xl bg-brand-600 text-white font-bold text-xs">
+                            Simpan Tarif
+                        </button>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <h3 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-users text-brand-600"></i> Daftar Tim Operator & PIN
+                        </h3>
+                        <div id="set-team-list" class="space-y-2"></div>
+                        <div class="flex gap-2 pt-1">
+                            <input id="new-op-name" type="text" placeholder="Nama Operator" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                            <input id="new-op-pin" type="text" inputmode="numeric" maxlength="6" placeholder="PIN" class="w-20 px-2 py-2 rounded-xl border border-slate-200 text-xs text-center font-bold">
+                            <button type="button" onclick="tambahOperator()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2">
+                        <div class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <i class="fa-solid fa-database text-brand-600"></i> Backup & Restore Data
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="backupDataJson()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+                                <i class="fa-solid fa-file-arrow-down"></i> Backup JSON
+                            </button>
+                            <label class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer active:scale-95 transition">
+                                <i class="fa-solid fa-file-arrow-up"></i> Restore JSON
+                                <input id="restore-json-input" type="file" accept="application/json" onchange="restoreDataJson(event)" class="hidden">
+                            </label>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Simpan cadangan rutin agar laporan harian, tiket WO, dan tarif tetap aman.</p>
+                    </div>
+                </div>
+            </main>
+
+            <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 flex items-center justify-around py-2 safe-bottom z-30 no-print">
+                <button type="button" onclick="switchAdmTab('dash')" id="nav-adm-dash" class="flex flex-col items-center gap-0.5 px-4 py-1 text-brand-600 font-bold">
+                    <i class="fa-solid fa-chart-pie text-lg"></i>
+                    <span class="text-[10px]">Dashboard</span>
+                </button>
+                <button type="button" onclick="switchAdmTab('rekap')" id="nav-adm-rekap" class="flex flex-col items-center gap-0.5 px-4 py-1 text-slate-400 font-semibold">
+                    <i class="fa-solid fa-table-list text-lg"></i>
+                    <span class="text-[10px]">Rekap & WO</span>
+                </button>
+                <button type="button" onclick="switchAdmTab('setting')" id="nav-adm-setting" class="flex flex-col items-center gap-0.5 px-4 py-1 text-slate-400 font-semibold">
+                    <i class="fa-solid fa-sliders text-lg"></i>
+                    <span class="text-[10px]">Setting</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- ==================== MODAL SELESAIKAN TUGAS WO ==================== -->
+        <div id="modal-finish-task" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-slate-800">Selesaikan Tugas Lapangan</h3>
+                    <button type="button" onclick="tutupModalFinish()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="finish-task-id">
+                <div id="finish-task-info" class="text-xs bg-slate-50 p-3 rounded-xl border border-slate-100"></div>
+
+                <div>
+                    <label class="text-[11px] font-semibold text-slate-500">Material Tambahan (Pisahkan koma)</label>
+                    <input id="finish-material" type="text" placeholder="Contoh: Pipa PVC 1/2 2btg, Knee 2bh, Lem" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500">
+                </div>
+
+                <div>
+                    <label class="text-[11px] font-semibold text-slate-500">Foto Bukti Pengerjaan (Before / After)</label>
+                    <div class="grid grid-cols-2 gap-2 mt-1">
+                        <button type="button" onclick="bukaKameraLangsung('task')" class="py-2 px-3 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-brand-200 active:scale-95 transition">
+                            <i class="fa-solid fa-camera"></i> Kamera Langsung
+                        </button>
+                        <label class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer active:scale-95 transition">
+                            <i class="fa-solid fa-images"></i> Pilih Galeri
+                            <input id="finish-foto-input" type="file" accept="image/*" onchange="previewFotoTask(event)" class="hidden">
+                        </label>
+                    </div>
+                    <div id="finish-foto-preview-wrap" class="hidden mt-2 relative">
+                        <img id="finish-foto-preview" src="" alt="Foto Bukti Tugas" class="w-full h-36 object-cover rounded-xl border border-slate-200">
+                        <button type="button" onclick="hapusFotoTask()" class="absolute top-2 right-2 bg-rose-600 text-white w-7 h-7 rounded-full text-xs shadow">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="text-[11px] font-semibold text-slate-500">Catatan Penyelesaian</label>
+                    <textarea id="finish-catatan" rows="2" placeholder="Keterangan hasil pengerjaan..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-brand-500"></textarea>
+                </div>
+
+                <button type="button" onclick="submitFinishTask()" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-lg">
+                    Kirim Laporan Selesai
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== MODAL KAMERA LANGSUNG ==================== -->
+        <div id="modal-kamera" class="fixed inset-0 z-[70] hidden bg-black flex flex-col">
+            <div class="p-4 flex items-center justify-between text-white">
+                <h3 class="text-sm font-bold flex items-center gap-2"><i class="fa-solid fa-camera text-cyan-400"></i> Kamera Kualitas Air</h3>
+                <button type="button" onclick="tutupKameraLangsung()" class="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="flex-1 relative bg-black flex items-center justify-center overflow-hidden">
+                <video id="camera-video" autoplay playsinline class="w-full h-full object-cover"></video>
+                <canvas id="camera-canvas" class="hidden"></canvas>
+            </div>
+            <div class="p-5 bg-black/90 flex items-center justify-around">
+                <button type="button" onclick="gantiKamera()" class="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-camera-rotate"></i>
+                </button>
+                <button type="button" onclick="ambilFotoKamera()" class="w-16 h-16 rounded-full bg-white border-4 border-brand-500 active:scale-95 transition"></button>
+                <div class="w-12"></div>
+            </div>
+        </div>
+
+        <!-- ==================== KARTU TERSEMBUNYI UNTUK EXPORT GAMBAR WA ==================== -->
+        <div id="wa-card" class="fixed -left-[9999px] top-0 w-[400px] bg-white p-5 rounded-3xl border border-slate-200 space-y-3 text-slate-800">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <div class="text-base font-extrabold text-brand-700">LAPORAN HARIAN PAMDES</div>
+                    <div id="wa-date" class="text-xs text-slate-500"></div>
+                </div>
+                <div class="text-right">
+                    <div id="wa-petugas" class="text-xs font-bold text-slate-700"></div>
+                    <div id="wa-shift" class="text-[11px] text-brand-600 font-semibold"></div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="bg-brand-50 p-2.5 rounded-xl">
+                    <div class="text-[10px] text-brand-700">Total Produksi</div>
+                    <div id="wa-produksi" class="font-extrabold text-sm text-brand-900">0 m³</div>
+                </div>
+                <div class="bg-slate-50 p-2.5 rounded-xl">
+                    <div class="text-[10px] text-slate-500">Kualitas Air</div>
+                    <div id="wa-kualitas" class="font-bold text-[11px]"></div>
+                </div>
+            </div>
+            <div id="wa-foto-wrap" class="hidden">
+                <img id="wa-foto" src="" class="w-full h-44 object-cover rounded-xl border border-slate-200">
+            </div>
+            <div id="wa-instalasi" class="space-y-1 text-[11px]"></div>
+            <div id="wa-catatan" class="text-[11px] bg-amber-50 p-2.5 rounded-xl text-amber-900"></div>
+        </div>
+
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'pamdes_data_v2';
+        let loginMode = 'operator';
+        let currentRole = null;
+        let currentOperatorName = '';
+        let currentFotoAirBase64 = '';
+        let currentFotoTaskBase64 = '';
+        let cameraTarget = 'air';
+        let cameraStream = null;
+        let cameraFacingMode = 'environment';
+
+        const INSTALASI_DEFAULT = [
+            'Pompa Intake', 'Pompa Distribusi', 'Panel & Kelistrikan',
+            'Bak Pengolah', 'Bak Penampung (Reservoir)', 'Mesin Dosing Obat'
+        ];
+
+        const DEFAULT_DATA = {
+            adminPin: '1234',
+            tarif: { Ringan: 25000, Sedang: 50000, Berat: 85000 },
+            team: [
+                { name: 'Andi', pin: '1111' },
+                { name: 'Budi', pin: '2222' },
+                { name: 'Rudi', pin: '3333' },
+                { name: 'Deni', pin: '4444' }
+            ],
+            reports: [],
+            attendance: [],
+            tasks: [
+                {
+                    id: 'WO-101',
+                    tanggal: new Date().toISOString().slice(0, 10),
+                    jenis: 'Pemasangan Baru',
+                    beban: 'Belum Dinilai',
+                    pelanggan: 'Bpk. Hendra',
+                    alamat: 'Jl. Melati RT 02 / RW 01',
+                    catatan: 'Pasang SR baru dekat pagar depan',
+                    status: 'Menunggu',
+                    petugas: '',
+                    material: '',
+                    foto: '',
+                    catatanSelesai: '',
+                    insentif: 0
+                }
+            ]
+        };
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return JSON.parse(JSON.stringify(DEFAULT_DATA));
+                const parsed = JSON.parse(raw);
+                return {
+                    ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
+                    ...parsed,
+                    tarif: { ...DEFAULT_DATA.tarif, ...(parsed.tarif || {}) },
+                    team: Array.isArray(parsed.team) && parsed.team.length ? parsed.team : DEFAULT_DATA.team,
+                    reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+                    attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
+                    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : DEFAULT_DATA.tasks
+                };
+            } catch {
+                return JSON.parse(JSON.stringify(DEFAULT_DATA));
+            }
+        }
+
+        let appData = loadData();
+
+        // Sinkronisasi real-time antar tab browser menggunakan storage event
+        window.addEventListener('storage', function(e) {
+            if (e.key === STORAGE_KEY) {
+                appData = loadData();
+                syncAllViews();
+                showToast('Data tersinkronisasi otomatis!', 'info');
+            }
+        });
+
+        function syncAllViews() {
+            if (currentRole === 'operator') {
+                renderOperatorTasks();
+                renderOperatorRiwayat();
+                renderOperatorAbsen();
+            } else if (currentRole === 'admin') {
+                renderAdminDashboard();
+                renderAdminRekap();
+                renderAdminSetting();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-msg').textContent = msg;
+            icon.className = type === 'error'
+                ? 'fa-solid fa-circle-exclamation text-rose-400'
+                : (type === 'info' ? 'fa-solid fa-circle-info text-cyan-400' : 'fa-solid fa-circle-check text-emerald-400');
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        function formatRp(num) {
+            return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+        }
+
+        // ==================== LOGIN ====================
+        function setLoginMode(mode) {
+            loginMode = mode;
+            const btnOp = document.getElementById('tab-login-op');
+            const btnAdm = document.getElementById('tab-login-admin');
+            const label = document.getElementById('login-label');
+            const hint = document.getElementById('login-hint');
+            if (mode === 'operator') {
+                btnOp.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold bg-white text-brand-700 shadow-sm transition';
+                btnAdm.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold text-slate-500 transition';
+                label.textContent = 'Masukkan PIN Pribadi Operator';
+                hint.innerHTML = 'Default Operator: <b>1111</b> (Andi), <b>2222</b> (Budi)';
+            } else {
+                btnAdm.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold bg-white text-slate-900 shadow-sm transition';
+                btnOp.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold text-slate-500 transition';
+                label.textContent = 'Masukkan PIN Admin';
+                hint.innerHTML = 'Default PIN Admin: <b>1234</b>';
+            }
+            document.getElementById('login-pin').value = '';
+        }
+
+        function handleLogin() {
+            const pin = document.getElementById('login-pin').value.trim();
+            if (!pin) return showToast('Masukkan PIN terlebih dahulu!', 'error');
+            if (loginMode === 'admin') {
+                if (pin !== appData.adminPin) return showToast('PIN Admin salah!', 'error');
+                currentRole = 'admin';
+                document.getElementById('view-login').classList.add('hidden');
+                document.getElementById('view-admin').classList.remove('hidden');
+                renderAdminDashboard();
+                renderAdminRekap();
+                renderAdminSetting();
+                showToast('Selamat datang, Admin!');
+            } else {
+                const op = appData.team.find(t => t.pin === pin);
+                if (!op) return showToast('PIN Operator tidak terdaftar!', 'error');
+                currentRole = 'operator';
+                currentOperatorName = op.name;
+                document.getElementById('op-header-name').textContent = 'Petugas: ' + op.name;
+                document.getElementById('op-today-date').textContent = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+                document.getElementById('view-login').classList.add('hidden');
+                document.getElementById('view-operator').classList.remove('hidden');
+                renderInstalasiForm();
+                renderOperatorTasks();
+                renderOperatorRiwayat();
+                renderOperatorAbsen();
+                const pendingCount = appData.tasks.filter(t => t.status === 'Menunggu').length;
+                if (pendingCount > 0) {
+                    showToast(`Ada ${pendingCount} tugas baru menunggu dikerjakan!`, 'info');
+                } else {
+                    showToast(`Halo ${op.name}, selamat bertugas!`);
+                }
+            }
+        }
+
+        function logout() {
+            currentRole = null;
+            document.getElementById('view-operator').classList.add('hidden');
+            document.getElementById('view-admin').classList.add('hidden');
+            document.getElementById('view-login').classList.remove('hidden');
+            document.getElementById('login-pin').value = '';
+        }
+
+        // ==================== OPERATOR ====================
+        function switchOpTab(tab) {
+            ['harian', 'tugas', 'absen', 'riwayat'].forEach(t => {
+                document.getElementById(`op-tab-${t}`).classList.toggle('hidden', t !== tab);
+                const nav = document.getElementById(`nav-op-${t}`);
+                nav.className = t === tab
+                    ? 'relative flex flex-col items-center gap-0.5 px-3 py-1 text-brand-600 font-bold'
+                    : 'relative flex flex-col items-center gap-0.5 px-3 py-1 text-slate-400 font-semibold';
+            });
+            if (tab === 'absen') renderOperatorAbsen();
+            if (tab === 'tugas') renderOperatorTasks();
+            if (tab === 'riwayat') renderOperatorRiwayat();
+        }
+
+        function renderInstalasiForm() {
+            const container = document.getElementById('op-instalasi-list');
+            container.innerHTML = INSTALASI_DEFAULT.map((nama, i) => `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <span class="text-xs font-semibold text-slate-700">${nama}</span>
+                    <select id="inst-status-${i}" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold bg-white outline-none">
+                        <option value="Normal">Normal</option>
+                        <option value="Waspada">Waspada</option>
+                        <option value="Rusak">Rusak</option>
+                    </select>
+                </div>
+            `).join('');
+        }
+
+        function hitungProduksi() {
+            const awal = parseFloat(document.getElementById('op-meter-awal').value) || 0;
+            const akhir = parseFloat(document.getElementById('op-meter-akhir').value) || 0;
+            const total = Math.max(0, akhir - awal);
+            document.getElementById('op-produksi-total').textContent = `${total} m³`;
+        }
+
+        function previewFotoAir(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                currentFotoAirBase64 = e.target.result;
+                document.getElementById('op-foto-preview').src = currentFotoAirBase64;
+                document.getElementById('op-foto-preview-wrap').classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function hapusFotoAir() {
+            currentFotoAirBase64 = '';
+            document.getElementById('op-foto-air').value = '';
+            document.getElementById('op-foto-preview-wrap').classList.add('hidden');
+        }
+
+        // ==================== KAMERA LANGSUNG ====================
+        async function bukaKameraLangsung(target = 'air') {
+            cameraTarget = target;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Kamera langsung tidak didukung, membuka kamera/galeri HP.', 'info');
+                const inputId = target === 'task' ? 'finish-foto-input' : 'op-foto-air';
+                const input = document.getElementById(inputId);
+                if (input) {
+                    input.setAttribute('capture', 'environment');
+                    input.click();
+                }
+                return;
+            }
+            const titleEl = document.querySelector('#modal-kamera h3');
+            if (titleEl) {
+                titleEl.innerHTML = target === 'task'
+                    ? '<i class="fa-solid fa-camera text-cyan-400"></i> Kamera Bukti Tugas WO'
+                    : '<i class="fa-solid fa-camera text-cyan-400"></i> Kamera Kualitas Air';
+            }
+            document.getElementById('modal-kamera').classList.remove('hidden');
+            await mulaiStreamKamera();
+        }
+
+        async function mulaiStreamKamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+            }
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: cameraFacingMode },
+                    audio: false
+                });
+                document.getElementById('camera-video').srcObject = cameraStream;
+            } catch {
+                tutupKameraLangsung();
+                showToast('Izin kamera ditolak atau tidak tersedia.', 'error');
+            }
+        }
+
+        async function gantiKamera() {
+            cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+            await mulaiStreamKamera();
+        }
+
+        function tutupKameraLangsung() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+            document.getElementById('modal-kamera').classList.add('hidden');
+        }
+
+        function ambilFotoKamera() {
+            const video = document.getElementById('camera-video');
+            const canvas = document.getElementById('camera-canvas');
+            if (!video.videoWidth || !video.videoHeight) {
+                showToast('Kamera belum siap, coba sesaat lagi.', 'error');
+                return;
+            }
+            const maxDim = 960;
+            let w = video.videoWidth;
+            let h = video.videoHeight;
+            if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+            }
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+            if (cameraTarget === 'task') {
+                currentFotoTaskBase64 = dataUrl;
+                document.getElementById('finish-foto-preview').src = dataUrl;
+                document.getElementById('finish-foto-preview-wrap').classList.remove('hidden');
+                tutupKameraLangsung();
+                showToast('Foto bukti tugas berhasil diambil!');
+            } else {
+                currentFotoAirBase64 = dataUrl;
+                document.getElementById('op-foto-preview').src = dataUrl;
+                document.getElementById('op-foto-preview-wrap').classList.remove('hidden');
+                tutupKameraLangsung();
+                showToast('Foto kualitas air berhasil diambil!');
+            }
+        }
+
+        function previewFotoTask(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                currentFotoTaskBase64 = e.target.result;
+                document.getElementById('finish-foto-preview').src = currentFotoTaskBase64;
+                document.getElementById('finish-foto-preview-wrap').classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function hapusFotoTask() {
+            currentFotoTaskBase64 = '';
+            document.getElementById('finish-foto-input').value = '';
+            document.getElementById('finish-foto-preview-wrap').classList.add('hidden');
+        }
+
+        async function simpanLaporanHarian(exportWa) {
+            const awal = parseFloat(document.getElementById('op-meter-awal').value) || 0;
+            const akhir = parseFloat(document.getElementById('op-meter-akhir').value) || 0;
+            const produksi = Math.max(0, akhir - awal);
+            const shift = document.getElementById('op-shift').value;
+            const ph = document.getElementById('op-ph').value || '-';
+            const ntu = document.getElementById('op-ntu').value || '-';
+            const klor = document.getElementById('op-klor').value || '-';
+            const catatan = document.getElementById('op-catatan').value.trim();
+
+            const instalasi = INSTALASI_DEFAULT.map((nama, i) => ({
+                nama,
+                status: document.getElementById(`inst-status-${i}`).value
+            }));
+
+            const report = {
+                id: 'LAP-' + Date.now().toString().slice(-4),
+                tanggal: new Date().toISOString().slice(0, 10),
+                shift,
+                petugas: currentOperatorName,
+                produksi,
+                ph, ntu, klor,
+                fotoAir: currentFotoAirBase64,
+                instalasi,
+                catatan
+            };
+
+            appData.reports.unshift(report);
+            saveData();
+            renderOperatorRiwayat();
+            showToast('Laporan harian tersimpan!');
+
+            if (exportWa && typeof html2canvas !== 'undefined') {
+                document.getElementById('wa-date').textContent = report.tanggal;
+                document.getElementById('wa-petugas').textContent = report.petugas;
+                document.getElementById('wa-shift').textContent = 'Shift ' + report.shift;
+                document.getElementById('wa-produksi').textContent = `${report.produksi} m³`;
+                document.getElementById('wa-kualitas').textContent = `pH ${report.ph} | NTU ${report.ntu} | Klor ${report.klor}`;
+                document.getElementById('wa-instalasi').innerHTML = report.instalasi.map(x => {
+                    const color = x.status === 'Normal' ? 'text-emerald-700' : (x.status === 'Waspada' ? 'text-amber-700' : 'text-rose-700');
+                    return `<div class="flex justify-between"><span>${x.nama}</span><span class="font-bold ${color}">${x.status}</span></div>`;
+                }).join('');
+                const fotoWrap = document.getElementById('wa-foto-wrap');
+                if (report.fotoAir) {
+                    document.getElementById('wa-foto').src = report.fotoAir;
+                    fotoWrap.classList.remove('hidden');
+                } else {
+                    fotoWrap.classList.add('hidden');
+                }
+                document.getElementById('wa-catatan').textContent = report.catatan ? 'Catatan: ' + report.catatan : 'Catatan: Operasional lancar.';
+
+                const card = document.getElementById('wa-card');
+                const canvas = await html2canvas(card, { scale: 2, backgroundColor: '#ffffff' });
+                const link = document.createElement('a');
+                link.download = `laporan_pamdes_${report.tanggal}_${report.shift}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToast('Gambar WA berhasil diunduh!');
+            }
+        }
+
+        function renderOperatorTasks() {
+            const list = document.getElementById('op-tugas-list');
+            const countEl = document.getElementById('op-tugas-count');
+            const badgeEl = document.getElementById('badge-op-tugas');
+            if (!list || !countEl || !badgeEl) return;
+
+            const pending = appData.tasks.filter(t => t.status === 'Menunggu');
+            countEl.textContent = `${pending.length} Menunggu`;
+            if (pending.length > 0) {
+                badgeEl.textContent = pending.length;
+                badgeEl.classList.remove('hidden');
+            } else {
+                badgeEl.classList.add('hidden');
+            }
+
+            if (appData.tasks.length === 0) {
+                list.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-white rounded-2xl border border-slate-100">Belum ada tugas lapangan.</div>`;
+                return;
+            }
+
+            list.innerHTML = appData.tasks.map(t => {
+                const statusBadge = t.status === 'Menunggu'
+                    ? 'bg-amber-100 text-amber-700'
+                    : (t.status === 'Selesai' ? 'bg-cyan-100 text-cyan-700' : 'bg-emerald-100 text-emerald-700');
+                return `
+                    <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold text-slate-400">${t.id} • ${t.jenis}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge}">${t.status}</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-extrabold text-slate-800">${t.pelanggan}</div>
+                            <div class="text-[11px] text-slate-500"><i class="fa-solid fa-location-dot text-rose-500 mr-1"></i>${t.alamat}</div>
+                        </div>
+                        <div class="text-[11px] bg-slate-50 p-2 rounded-xl text-slate-600">${t.catatan || '-'}</div>
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-1 rounded-lg">
+                                ${t.beban && t.beban !== 'Belum Dinilai'
+                                    ? `Beban: ${t.beban} (${formatRp(t.insentif || appData.tarif[t.beban] || 0)})`
+                                    : 'Beban: Dinilai Admin setelah selesai'}
+                            </span>
+                            ${t.status === 'Menunggu' ? `
+                                <button type="button" onclick="bukaModalFinish('${t.id}')" class="px-3.5 py-1.5 rounded-xl bg-brand-600 text-white text-xs font-bold active:scale-95 transition">
+                                    Kerjakan / Selesai
+                                </button>
+                            ` : `<span class="text-[10px] text-slate-400">Oleh: ${t.petugas || '-'}</span>`}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function bukaModalFinish(id) {
+            const task = appData.tasks.find(t => t.id === id);
+            if (!task) return;
+            document.getElementById('finish-task-id').value = task.id;
+            document.getElementById('finish-task-info').innerHTML = `<b>${task.jenis}</b> — ${task.pelanggan}<br><span class="text-slate-500">${task.alamat}</span>`;
+            document.getElementById('finish-material').value = '';
+            document.getElementById('finish-catatan').value = '';
+            hapusFotoTask();
+            document.getElementById('modal-finish-task').classList.remove('hidden');
+        }
+
+        function tutupModalFinish() {
+            document.getElementById('modal-finish-task').classList.add('hidden');
+        }
+
+        function submitFinishTask() {
+            const id = document.getElementById('finish-task-id').value;
+            const task = appData.tasks.find(t => t.id === id);
+            if (!task) return;
+            task.status = 'Selesai';
+            task.petugas = currentOperatorName;
+            task.material = document.getElementById('finish-material').value.trim();
+            task.catatanSelesai = document.getElementById('finish-catatan').value.trim();
+            task.foto = currentFotoTaskBase64;
+            task.beban = 'Menunggu Penilaian';
+            task.insentif = 0;
+            saveData();
+            tutupModalFinish();
+            renderOperatorTasks();
+            showToast('Tugas selesai! Menunggu penilaian beban & validasi Admin.');
+        }
+
+        // ==================== ABSENSI SHIFT OPERATOR ====================
+        function renderOperatorAbsen() {
+            const dateEl = document.getElementById('op-absen-date');
+            const statusCard = document.getElementById('op-absen-status-card');
+            const listEl = document.getElementById('op-absen-list');
+            if (!statusCard || !listEl) return;
+
+            const today = new Date().toISOString().slice(0, 10);
+            if (dateEl) dateEl.textContent = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+            if (!Array.isArray(appData.attendance)) appData.attendance = [];
+
+            const myToday = appData.attendance.find(a => a.tanggal === today && a.petugas === currentOperatorName);
+            if (myToday) {
+                statusCard.innerHTML = `
+                    <div class="font-bold text-slate-800">${myToday.shift}</div>
+                    <div class="flex justify-between mt-1 text-[11px]">
+                        <span class="text-emerald-700 font-semibold">Masuk: ${myToday.jamMasuk || '-'}</span>
+                        <span class="text-amber-700 font-semibold">Pulang: ${myToday.jamPulang || '-'}</span>
+                    </div>
+                `;
+            } else {
+                statusCard.textContent = 'Belum ada absensi hari ini. Silakan pilih shift lalu klik Absen Masuk.';
+            }
+
+            const myList = appData.attendance.filter(a => a.petugas === currentOperatorName);
+            if (myList.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-white rounded-2xl border border-slate-100">Belum ada riwayat absensi.</div>`;
+                return;
+            }
+            listEl.innerHTML = myList.slice(0, 15).map(a => `
+                <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between text-xs">
+                    <div>
+                        <div class="font-bold text-slate-800">${a.tanggal}</div>
+                        <div class="text-[10px] text-slate-500">${a.shift}</div>
+                    </div>
+                    <div class="text-right text-[11px]">
+                        <div class="text-emerald-700 font-bold">In: ${a.jamMasuk || '-'}</div>
+                        <div class="text-amber-700 font-bold">Out: ${a.jamPulang || '-'}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function catatAbsen(tipe) {
+            if (!Array.isArray(appData.attendance)) appData.attendance = [];
+            const today = new Date().toISOString().slice(0, 10);
+            const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const shift = document.getElementById('op-absen-shift').value;
+
+            let rec = appData.attendance.find(a => a.tanggal === today && a.petugas === currentOperatorName);
+            if (tipe === 'masuk') {
+                if (rec && rec.jamMasuk) {
+                    return showToast('Anda sudah absen masuk hari ini!', 'info');
+                }
+                rec = { id: 'ABS-' + Date.now().toString().slice(-4), tanggal: today, petugas: currentOperatorName, shift, jamMasuk: nowTime, jamPulang: '' };
+                appData.attendance.unshift(rec);
+                saveData();
+                renderOperatorAbsen();
+                showToast(`Absen masuk berhasil (${nowTime})`);
+            } else {
+                if (!rec) return showToast('Silakan Absen Masuk terlebih dahulu!', 'error');
+                if (rec.jamPulang) return showToast('Anda sudah absen pulang hari ini!', 'info');
+                rec.jamPulang = nowTime;
+                saveData();
+                renderOperatorAbsen();
+                showToast(`Absen pulang berhasil (${nowTime})`);
+            }
+        }
+
+        // ==================== ADMIN NAVIGATION & DASHBOARD ====================
+        function switchAdmTab(tab) {
+            ['dash', 'rekap', 'setting'].forEach(t => {
+                const panel = document.getElementById(`adm-tab-${t}`);
+                if (panel) panel.classList.toggle('hidden', t !== tab);
+                const nav = document.getElementById(`nav-adm-${t}`);
+                if (nav) {
+                    nav.className = t === tab
+                        ? 'flex flex-col items-center gap-0.5 px-4 py-1 text-brand-600 font-bold'
+                        : 'flex flex-col items-center gap-0.5 px-4 py-1 text-slate-400 font-semibold';
+                }
+            });
+            if (tab === 'dash') renderAdminDashboard();
+            if (tab === 'rekap') renderAdminRekap();
+            if (tab === 'setting') renderAdminSetting();
+        }
+
+        function renderAdminDashboard() {
+            const today = new Date().toISOString().slice(0, 10);
+            const todayReports = appData.reports.filter(r => r.tanggal === today);
+            const totalProduksi = todayReports.reduce((sum, r) => sum + (Number(r.produksi) || 0), 0);
+            const pendingCount = appData.tasks.filter(t => t.status === 'Menunggu').length;
+            const doneCount = appData.tasks.filter(t => t.status === 'Selesai' || t.status === 'Tervalidasi').length;
+
+            const alerts = [];
+            todayReports.forEach(r => {
+                (r.instalasi || []).forEach(inst => {
+                    if (inst.status === 'Waspada' || inst.status === 'Rusak') {
+                        alerts.push(`${inst.nama} (${inst.status} - Shift ${r.shift})`);
+                    }
+                });
+            });
+
+            const elProd = document.getElementById('adm-stat-produksi');
+            const elPending = document.getElementById('adm-stat-pending');
+            const elDone = document.getElementById('adm-stat-done');
+            const elAlert = document.getElementById('adm-stat-alert');
+            if (elProd) elProd.textContent = `${totalProduksi} m³`;
+            if (elPending) elPending.textContent = `${pendingCount} WO`;
+            if (elDone) elDone.textContent = `${doneCount} WO`;
+            if (elAlert) elAlert.textContent = `${alerts.length} Unit`;
+
+            const alertBox = document.getElementById('adm-alert-box');
+            const alertDetail = document.getElementById('adm-alert-detail');
+            if (alertBox && alertDetail) {
+                if (alerts.length > 0) {
+                    alertDetail.textContent = alerts.join(', ');
+                    alertBox.classList.remove('hidden');
+                } else {
+                    alertBox.classList.add('hidden');
+                }
+            }
+        }
+
+        function buatTiketWO() {
+            const pelanggan = document.getElementById('wo-pelanggan').value.trim();
+            const alamat = document.getElementById('wo-alamat').value.trim();
+            if (!pelanggan || !alamat) return showToast('Nama pelanggan & alamat wajib diisi!', 'error');
+
+            appData.tasks.unshift({
+                id: 'WO-' + Math.floor(100 + Math.random() * 900),
+                tanggal: new Date().toISOString().slice(0, 10),
+                jenis: document.getElementById('wo-jenis').value,
+                beban: 'Belum Dinilai',
+                pelanggan,
+                alamat,
+                catatan: document.getElementById('wo-catatan').value.trim(),
+                status: 'Menunggu',
+                petugas: '',
+                material: '',
+                foto: '',
+                catatanSelesai: '',
+                insentif: 0
+            });
+            saveData();
+            document.getElementById('wo-pelanggan').value = '';
+            document.getElementById('wo-alamat').value = '';
+            document.getElementById('wo-catatan').value = '';
+            renderAdminDashboard();
+            showToast('Tiket WO berhasil dikirim ke Operator!');
+        }
+
+        function renderAdminRekap() {
+            const list = document.getElementById('adm-rekap-list');
+            const absenList = document.getElementById('adm-absen-list');
+            const start = document.getElementById('filter-start').value;
+            const end = document.getElementById('filter-end').value;
+
+            const filtered = appData.tasks.filter(t => {
+                if (start && t.tanggal < start) return false;
+                if (end && t.tanggal > end) return false;
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-white rounded-2xl border border-slate-100">Tidak ada data tiket pada filter ini.</div>`;
+            } else {
+                list.innerHTML = filtered.map(t => `
+                    <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm space-y-2">
+                        <div class="flex justify-between text-[10px] font-bold">
+                            <span class="text-slate-400">${t.id} • ${t.tanggal}</span>
+                            <span class="text-brand-700">${t.status}</span>
+                        </div>
+                        <div class="text-xs font-extrabold">${t.jenis} — ${t.pelanggan}</div>
+                        <div class="text-[11px] text-slate-500">${t.alamat} • Petugas: <b>${t.petugas || '-'}</b></div>
+                        <div class="text-[11px] text-slate-600">Material: ${t.material || '-'}</div>
+                        ${t.foto ? `<img src="${t.foto}" class="w-full h-32 object-cover rounded-xl border border-slate-100">` : ''}
+                        ${t.status === 'Selesai' ? `
+                            <div class="pt-2 border-t border-slate-100 space-y-2 no-print">
+                                <label class="text-[10px] font-bold text-slate-500 block">Nilai Beban Tugas (untuk hitung insentif):</label>
+                                <div class="flex gap-2">
+                                    <select id="rate-beban-${t.id}" class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                                        <option value="Ringan">Ringan (${formatRp(appData.tarif.Ringan)})</option>
+                                        <option value="Sedang" selected>Sedang (${formatRp(appData.tarif.Sedang)})</option>
+                                        <option value="Berat">Berat (${formatRp(appData.tarif.Berat)})</option>
+                                    </select>
+                                    <button type="button" onclick="validasiWO('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold">
+                                        <i class="fa-solid fa-check mr-1"></i> Nilai & Validasi
+                                    </button>
+                                </div>
+                            </div>
+                        ` : `
+                            <div class="flex items-center justify-between pt-1">
+                                <span class="text-[11px] font-semibold text-slate-500">Beban: <b>${t.beban || 'Belum Dinilai'}</b></span>
+                                <span class="text-xs font-extrabold text-emerald-700">${formatRp(t.insentif)}</span>
+                            </div>
+                        `}
+                    </div>
+                `).join('');
+            }
+
+            if (absenList) {
+                const attendance = Array.isArray(appData.attendance) ? appData.attendance : [];
+                const filteredAbsen = attendance.filter(a => {
+                    if (start && a.tanggal < start) return false;
+                    if (end && a.tanggal > end) return false;
+                    return true;
+                });
+                if (filteredAbsen.length === 0) {
+                    absenList.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-white rounded-2xl border border-slate-100">Belum ada data absensi tim.</div>`;
+                } else {
+                    absenList.innerHTML = filteredAbsen.map(a => `
+                        <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between text-xs">
+                            <div>
+                                <div class="font-extrabold text-slate-800">${a.petugas}</div>
+                                <div class="text-[10px] text-slate-500">${a.tanggal} • ${a.shift}</div>
+                            </div>
+                            <div class="text-right text-[11px]">
+                                <div class="text-emerald-700 font-bold">In: ${a.jamMasuk || '-'}</div>
+                                <div class="text-amber-700 font-bold">Out: ${a.jamPulang || '-'}</div>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        function validasiWO(id) {
+            const task = appData.tasks.find(t => t.id === id);
+            if (!task) return;
+            const selectEl = document.getElementById(`rate-beban-${id}`);
+            const beban = selectEl ? selectEl.value : 'Sedang';
+            task.beban = beban;
+            task.insentif = appData.tarif[beban] || 0;
+            task.status = 'Tervalidasi';
+            saveData();
+            renderAdminRekap();
+            showToast(`Tiket ${id} dinilai ${beban} (${formatRp(task.insentif)}) & tervalidasi!`);
+        }
+
+        function renderAdminSetting() {
+            document.getElementById('set-tarif-ringan').value = appData.tarif.Ringan;
+            document.getElementById('set-tarif-sedang').value = appData.tarif.Sedang;
+            document.getElementById('set-tarif-berat').value = appData.tarif.Berat;
+
+            document.getElementById('set-team-list').innerHTML = appData.team.map((m, idx) => `
+                <div class="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                    <span><b>${m.name}</b> • PIN: <code class="bg-white px-1.5 py-0.5 rounded border">${m.pin}</code></span>
+                    <button type="button" onclick="hapusOperator(${idx})" class="text-rose-500 px-2"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            `).join('');
+        }
+
+        function simpanTarif() {
+            appData.tarif.Ringan = parseInt(document.getElementById('set-tarif-ringan').value) || 0;
+            appData.tarif.Sedang = parseInt(document.getElementById('set-tarif-sedang').value) || 0;
+            appData.tarif.Berat = parseInt(document.getElementById('set-tarif-berat').value) || 0;
+            saveData();
+            showToast('Tarif insentif diperbarui!');
+        }
+
+        function tambahOperator() {
+            const name = document.getElementById('new-op-name').value.trim();
+            const pin = document.getElementById('new-op-pin').value.trim();
+            if (!name || !pin) return showToast('Nama dan PIN wajib diisi!', 'error');
+            appData.team.push({ name, pin });
+            saveData();
+            document.getElementById('new-op-name').value = '';
+            document.getElementById('new-op-pin').value = '';
+            renderAdminSetting();
+            showToast(`Operator ${name} ditambahkan!`);
+        }
+
+        function hapusOperator(idx) {
+            appData.team.splice(idx, 1);
+            saveData();
+            renderAdminSetting();
+        }
+
+        function exportCSV() {
+            const rows = [['ID', 'Tanggal', 'Jenis', 'Beban', 'Pelanggan', 'Alamat', 'Petugas', 'Material', 'Insentif', 'Status']];
+            appData.tasks.forEach(t => rows.push([t.id, t.tanggal, t.jenis, t.beban, t.pelanggan, t.alamat, t.petugas, t.material, t.insentif, t.status]));
+            const csv = rows.map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `rekap_pamdes_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('File Excel (CSV) berhasil diunduh!');
+        }
+
+        function backupDataJson() {
+            try {
+                const payload = { version: 2, exportedAt: new Date().toISOString(), data: appData };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `backup_pamdes_${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast('Backup JSON berhasil diunduh!');
+            } catch {
+                showToast('Gagal membuat backup data.', 'error');
+            }
+        }
+
+        function restoreDataJson(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const restored = parsed.data || parsed;
+                    if (!restored || typeof restored !== 'object') throw new Error('Invalid');
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+                    showToast('Data berhasil dipulihkan! Memuat ulang...');
+                    setTimeout(() => location.reload(), 900);
+                } catch {
+                    showToast('File backup tidak valid!', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+    </script>
+</body>
+</html>

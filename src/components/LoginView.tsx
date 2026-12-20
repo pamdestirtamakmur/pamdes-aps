@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  HardHat,
+  KeyRound,
+  Loader2,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react';
+import { useAuth } from '@/src/context/AuthContext';
+import { OfflineIndicator } from '@/src/components/OfflineIndicator';
+import { PWAInstallButton } from '@/src/components/PWAInstallButton';
+
+interface LoginViewProps {
+  storedAdminCodeHash: string;
+  utilityName: string;
+}
+
+export function LoginView({ storedAdminCodeHash, utilityName }: LoginViewProps) {
+  const {
+    user,
+    isAdmin,
+    signInWithGoogle,
+    unlockWithAccessCode,
+    logout,
+    signingIn,
+    authError,
+    clearAuthError,
+  } = useAuth();
+
+  const [mode, setMode] = useState<'operator' | 'admin'>(isAdmin ? 'admin' : 'operator');
+  const [code, setCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
+
+  const handleSubmitCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCodeError(null);
+    setSubmitting(true);
+    try {
+      const res = await unlockWithAccessCode(mode, code, storedAdminCodeHash);
+      if (!res.ok) {
+        setCodeError(res.error || 'Kode akses tidak valid.');
+      } else {
+        setCode('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-900 flex flex-col justify-between p-5 sm:p-8 safe-bottom">
+      <OfflineIndicator />
+      {/* Top Brand */}
+      <div className="pt-4 sm:pt-8 text-center space-y-3 max-w-sm mx-auto">
+        <div className="w-20 h-20 mx-auto rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-lg ring-1 ring-white/20">
+          <img
+            src="/pwa-192x192.png"
+            alt="Logo PAMDES Tirta Makmur"
+            className="w-full h-full object-contain rounded-xl"
+          />
+        </div>
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-white">PAMDES Ops</h1>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {utilityName} · Monitoring Produksi, Tugas WO, Absensi Selfie & Stok Barang
+          </p>
+        </div>
+      </div>
+
+      {/* Main Card (Thumb-friendly Mobile First) */}
+      <div className="w-full max-w-sm mx-auto my-6 bg-white rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5">
+        {!user || !user.emailVerified ? (
+          <>
+            <div className="space-y-1 text-center">
+              <h2 className="text-lg font-bold text-slate-900">Verifikasi Perangkat</h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Masuk dengan akun Google terlebih dahulu untuk mengamankan koneksi real-time ke server PAMDES.
+              </p>
+            </div>
+
+            {authError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span className="flex-1">{authError}</span>
+                <button
+                  type="button"
+                  onClick={clearAuthError}
+                  className="font-semibold underline shrink-0"
+                >
+                  Tutup
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              disabled={signingIn}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-3 active:scale-[0.99] transition-all"
+            >
+              {signingIn ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Menghubungkan...</span>
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                  </svg>
+                  <span>Lanjut dengan Google</span>
+                </>
+              )}
+            </button>
+          </>
+        ) : (
+          <form onSubmit={handleSubmitCode} className="space-y-4">
+            {/* Segmented Role Tabs */}
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('operator');
+                  setCode('');
+                  setCodeError(null);
+                }}
+                className={`min-h-[44px] rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  mode === 'operator'
+                    ? 'bg-white text-brand-700 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <HardHat className="w-4 h-4" />
+                <span>Operator</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('admin');
+                  setCode('');
+                  setCodeError(null);
+                }}
+                className={`min-h-[44px] rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  mode === 'admin'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Admin</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="access-code-input"
+                className="text-xs font-semibold text-slate-600 flex items-center gap-1.5"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-brand-600" />
+                <span>
+                  {mode === 'admin'
+                    ? 'Masukkan Kode Akses Admin'
+                    : 'Masukkan Kode Akses Karyawan'}
+                </span>
+              </label>
+              <input
+                id="access-code-input"
+                type="password"
+                autoComplete="off"
+                maxLength={20}
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.toUpperCase());
+                  setCodeError(null);
+                }}
+                placeholder={mode === 'admin' ? 'Kode Admin' : 'Contoh: ANDI01 / 1111'}
+                className="w-full min-h-[54px] px-4 rounded-2xl border-2 border-slate-200 focus:border-brand-600 bg-slate-50 text-center font-mono text-xl font-bold tracking-[0.25em] text-slate-900 outline-none"
+              />
+              <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                {mode === 'admin'
+                  ? 'Kode awal Admin: 1234 (dapat diubah di menu Manajemen Tim).'
+                  : 'Minta Kode Akses kepada Admin melalui menu Manajemen Tim.'}
+              </p>
+            </div>
+
+            {codeError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{codeError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting || code.trim().length < 4}
+              className="w-full min-h-[50px] px-4 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.99] transition-all"
+            >
+              {submitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <span>Masuk ke Laman {mode === 'admin' ? 'Admin' : 'Operator'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span className="truncate">{user.email}</span>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="text-slate-600 hover:text-rose-600 font-semibold inline-flex items-center gap-1 shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Ganti</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className="max-w-sm w-full mx-auto space-y-3 pb-2">
+        <PWAInstallButton variant="banner" />
+        <p className="text-center text-[11px] text-slate-500">
+          Data tersinkronisasi real-time · Aman & terverifikasi
+        </p>
+      </div>
+    </div>
+  );
+}

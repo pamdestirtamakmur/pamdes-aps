@@ -1,0 +1,6 @@
+{
+  "name": "PAMDES Ops & Monitoring",
+  "description": "Aplikasi monitoring operasional PAMDES real-time: produksi & kualitas air, tiket kerja lapangan (WO), absensi shift, dan validasi insentif tim dengan Firebase.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}
