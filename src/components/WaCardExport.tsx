@@ -121,7 +121,8 @@ export async function generateWaCardImage(
 
   const qualityCardH = 74;
   const legacyCardH = parsed.hasLegacyMetrics && !parsed.hasQualityFields ? 68 : 0;
-  const photoH = photoImg ? 200 : 0;
+  // 4:5 portrait frame so phone photos fit cleanly without cropping
+  const photoH = photoImg ? Math.round(INNER_W * (5 / 4)) : 0;
 
   let totalH = HEADER_H + 16;
   totalH += parsed.hasQualityFields ? qualityCardH + 14 : 0;
@@ -301,28 +302,25 @@ export async function generateWaCardImage(
     y += 44 + 12;
   }
 
-  // Real-time photo (aspect-fill / object-cover crop)
+  // Real-time photo (4:5 portrait frame, contain-fit so nothing is cropped)
   if (photoImg) {
     ctx.save();
     roundRect(ctx, PAD, y, INNER_W, photoH, 14);
     ctx.clip();
 
-    const imgRatio = photoImg.naturalWidth / Math.max(1, photoImg.naturalHeight);
-    const boxRatio = INNER_W / photoH;
-    let sx = 0;
-    let sy = 0;
-    let sw = photoImg.naturalWidth;
-    let sh = photoImg.naturalHeight;
+    // Soft neutral backdrop behind any aspect-ratio margin
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(PAD, y, INNER_W, photoH);
 
-    if (imgRatio > boxRatio) {
-      sw = photoImg.naturalHeight * boxRatio;
-      sx = (photoImg.naturalWidth - sw) / 2;
-    } else {
-      sh = photoImg.naturalWidth / boxRatio;
-      sy = (photoImg.naturalHeight - sh) / 2;
-    }
+    const nw = Math.max(1, photoImg.naturalWidth);
+    const nh = Math.max(1, photoImg.naturalHeight);
+    const fitScale = Math.min(INNER_W / nw, photoH / nh);
+    const dw = nw * fitScale;
+    const dh = nh * fitScale;
+    const dx = PAD + (INNER_W - dw) / 2;
+    const dy = y + (photoH - dh) / 2;
 
-    ctx.drawImage(photoImg, sx, sy, sw, sh, PAD, y, INNER_W, photoH);
+    ctx.drawImage(photoImg, dx, dy, dw, dh);
     ctx.restore();
 
     roundRect(ctx, PAD, y, INNER_W, photoH, 14);
@@ -330,14 +328,14 @@ export async function generateWaCardImage(
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Small tag on photo corner
-    roundRect(ctx, PAD + 10, y + photoH - 28, 108, 20, 10);
+    // Top-left label so it never covers the bottom timestamp watermark
+    roundRect(ctx, PAD + 10, y + 10, 108, 20, 10);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = `600 10px ${FONT_FAMILY}`;
     ctx.textAlign = 'center';
-    ctx.fillText('Foto Real-Time', PAD + 64, y + photoH - 23);
+    ctx.fillText('Foto Real-Time', PAD + 64, y + 15);
     ctx.textAlign = 'left';
 
     y += photoH + 14;

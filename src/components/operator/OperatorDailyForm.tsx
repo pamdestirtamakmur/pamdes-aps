@@ -346,11 +346,11 @@ export function OperatorDailyForm({
               </button>
 
               {photoDataUrl && (
-                <div className="relative rounded-xl overflow-hidden border border-slate-200">
+                <div className="relative w-full max-w-[300px] mx-auto aspect-[4/5] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
                   <img
                     src={photoDataUrl}
                     alt="Foto kualitas air"
-                    className="w-full h-44 object-cover"
+                    className="w-full h-full object-contain"
                   />
                   <button
                     type="button"
