@@ -761,6 +761,7 @@ function PamdesWorkspace() {
               {admTab === 'dash' && (
                 <AdminDashboardTab
                   utilityName={settings.utilityName}
+                  adminName={profile?.displayName || actorName}
                   employees={employees}
                   reports={reports}
                   tasks={tasks}

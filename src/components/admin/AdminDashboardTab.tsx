@@ -3,6 +3,7 @@ import { deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
   Calendar,
   Camera,
   Clock,
@@ -11,6 +12,7 @@ import {
   Package,
   Pencil,
   Share2,
+  Sparkles,
   Trash2,
   Wallet,
   Wrench,
@@ -63,6 +65,7 @@ import {
 
 interface AdminDashboardTabProps {
   utilityName: string;
+  adminName?: string;
   employees: Employee[];
   reports: DailyReport[];
   tasks: WorkOrder[];
@@ -77,8 +80,48 @@ interface AdminDashboardTabProps {
 type DashSubTab = 'ringkasan' | 'riwayat';
 type ReportPeriodMode = 'today' | 'month' | 'range' | 'all';
 
+const ADMIN_MOTIVATION_MESSAGES = [
+  {
+    title: 'Pemimpin yang Teliti, Layanan yang Terjaga',
+    body: 'Keputusan cepat dan apresiasi tulus Anda hari ini menjadi penyemangat terbesar bagi tim di lapangan.',
+  },
+  {
+    title: 'Amanah Air Bersih untuk Warga Desa',
+    body: 'Di balik lancarnya aliran air ke setiap rumah, ada tata kelola rapi dan kepedulian yang Anda jaga setiap hari.',
+  },
+  {
+    title: 'Tim Kuat Berawal dari Komunikasi Jelas',
+    body: 'Pantauan teratur, arahan hangat, dan validasi tepat waktu membuat kerja operasional semakin ringan dan kompak.',
+  },
+  {
+    title: 'Langkah Kecil Hari Ini, Dampak Besar Esok',
+    body: 'Merawat data, stok barang, dan kesejahteraan tim adalah investasi terbaik untuk pelayanan air bersih yang berkelanjutan.',
+  },
+  {
+    title: 'Tetap Tenang, Bijak, dan Semangat Memimpin',
+    body: 'Setiap laporan yang tertata rapi adalah cerminan profesionalisme PAMDES kita. Semoga tugas hari ini penuh berkah!',
+  },
+  {
+    title: 'Apresiasi & Disiplin Berjalan Beriringan',
+    body: 'Validasi tugas dan perhatian pada kebutuhan tim menumbuhkan rasa memiliki yang kuat di seluruh kru PAMDES.',
+  },
+  {
+    title: 'Jaga Kualitas, Jaga Kepercayaan Masyarakat',
+    body: 'Terima kasih telah mengawal operasional dengan penuh tanggung jawab. Air jernih, warga tenang, desa maju!',
+  },
+];
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 11) return 'Selamat Pagi';
+  if (hour < 15) return 'Selamat Siang';
+  if (hour < 18) return 'Selamat Sore';
+  return 'Selamat Malam';
+}
+
 export function AdminDashboardTab({
   utilityName,
+  adminName = 'Admin',
   employees,
   reports,
   tasks,
@@ -91,6 +134,15 @@ export function AdminDashboardTab({
 }: AdminDashboardTabProps) {
   const today = getTodayIsoDate();
   const currentMonth = getCurrentMonthKey();
+
+  const dayOfYear = useMemo(() => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 0);
+    return Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+  }, []);
+  const motivation = ADMIN_MOTIVATION_MESSAGES[dayOfYear % ADMIN_MOTIVATION_MESSAGES.length];
+  const greeting = getTimeGreeting();
+  const firstName = adminName.trim().split(/\s+/)[0] || 'Admin';
 
   const [subTab, setSubTab] = useState<DashSubTab>('ringkasan');
 
@@ -287,6 +339,37 @@ export function AdminDashboardTab({
 
   return (
     <div className="space-y-4">
+      {/* Banner Sapaan & Motivasi Admin */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-brand-900 to-teal-800 text-white p-5 sm:p-6 shadow-sm no-print">
+        <div className="absolute -right-8 -top-10 w-40 h-40 rounded-full bg-white/10 pointer-events-none" />
+        <div className="absolute -right-2 -bottom-12 w-32 h-32 rounded-full bg-cyan-300/10 pointer-events-none" />
+
+        <div className="relative space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-200">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{formatShortDateId(today)}</span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight mt-0.5">
+                {greeting}, {firstName}!
+              </h1>
+              <p className="text-xs text-slate-300 mt-0.5">{utilityName} · Panel Admin</p>
+            </div>
+            <div className="w-10 h-10 rounded-2xl bg-white/10 backdrop-blur-sm border border-white/10 flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5 text-cyan-200" />
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white/10 backdrop-blur-sm border border-white/15 p-3.5">
+            <div className="text-xs font-bold text-white">{motivation.title}</div>
+            <p className="text-xs text-slate-100/90 leading-relaxed mt-1">
+              {motivation.body}
+            </p>
+          </div>
+        </div>
+      </section>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
